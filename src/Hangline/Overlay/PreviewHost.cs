@@ -1,4 +1,4 @@
-using System.IO;
+using System.ComponentModel;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
@@ -8,6 +8,7 @@ using System.Windows.Threading;
 using Hangline.Core;
 using Hangline.Interop;
 using Hangline.Shell;
+using Localization = Hangline.Shell.Localization;
 
 namespace Hangline.Overlay;
 
@@ -42,9 +43,11 @@ public sealed class PreviewHost : Window
     private readonly Grid _surface;
     private readonly Button _previous;
     private readonly Button _next;
+    private readonly Button _ocrButton;
     private int _index;
     private double _zoom = 1;
     private RectD _imageRect;
+    private bool _closing;
 
     private PreviewHost(IReadOnlyList<PeggedItem> items, int index)
     {
@@ -79,7 +82,6 @@ public sealed class PreviewHost : Window
 
         _surface = new Grid
         {
-            Margin = new Thickness(18, 14, 18, 14),
             Focusable = true,
             Background = Brushes.White,
             ClipToBounds = true,
@@ -93,15 +95,36 @@ public sealed class PreviewHost : Window
         _surface.Children.Add(_previous);
         _surface.Children.Add(_next);
         _surface.Children.Add(_caption);
-        Content = _surface;
+        string recognizeText = Localization.T("Recognize text");
+        _ocrButton = new Button
+        {
+            Content = recognizeText,
+            ToolTip = recognizeText,
+            HorizontalAlignment = HorizontalAlignment.Right,
+            MinWidth = 92,
+            Height = 28,
+            Padding = new Thickness(10, 0, 10, 0),
+            Margin = new Thickness(0, 0, 0, 8),
+            Cursor = Cursors.Hand,
+        };
+        _ocrButton.Click += async (_, _) => await RecognizeCurrentAsync();
+
+        var root = new Grid { Margin = new Thickness(18, 10, 18, 14) };
+        root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        root.RowDefinitions.Add(new RowDefinition());
+        root.Children.Add(_ocrButton);
+        Grid.SetRow(_surface, 1);
+        root.Children.Add(_surface);
+        Content = root;
 
         PreviewKeyDown += OnKey;
         MouseWheel += OnWheel;
         MouseLeftButtonDown += OnClick;
-        Deactivated += (_, _) => Close();
+        Deactivated += OnDeactivated;
         _surface.SizeChanged += (_, _) => UpdateImageRect();
         Loaded += (_, _) => Dispatcher.BeginInvoke(DispatcherPriority.Input, new Action(() =>
         {
+            if (_closing || !IsVisible) return;
             Activate();
             Focus();
             Keyboard.Focus(_surface);
@@ -118,6 +141,7 @@ public sealed class PreviewHost : Window
 
     private void OnKey(object sender, KeyEventArgs e)
     {
+        if (_ocrButton.IsKeyboardFocused && e.Key is (Key.Space or Key.Enter)) return;
         switch (e.Key)
         {
             case Key.Escape or Key.Space or Key.Enter:
@@ -133,6 +157,36 @@ public sealed class PreviewHost : Window
                 e.Handled = true;
                 break;
         }
+    }
+
+    private async Task RecognizeCurrentAsync()
+    {
+        if (!_ocrButton.IsEnabled) return;
+        string path = _items[_index].Path;
+        _ocrButton.IsEnabled = false;
+        try { await OcrResultWindow.ShowForAsync(path, this); }
+        finally
+        {
+            _ocrButton.IsEnabled = true;
+            if (IsActive) Keyboard.Focus(_surface);
+        }
+    }
+
+    private void OnDeactivated(object? sender, EventArgs e)
+    {
+        if (_closing || !_ocrButton.IsEnabled) return;
+        // WPF can raise this while processing a native window close.
+        Dispatcher.BeginInvoke(() =>
+        {
+            if (!_closing && IsVisible && !IsActive && _ocrButton.IsEnabled) Close();
+        });
+    }
+
+    protected override void OnClosing(CancelEventArgs e)
+    {
+        _closing = true;
+        base.OnClosing(e);
+        if (e.Cancel) _closing = false;
     }
 
     private static Button ArrowButton(string label, HorizontalAlignment side) => new()

@@ -3,7 +3,6 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
-using System.Windows.Threading;
 using Hangline.Ocr;
 using Hangline.Shell;
 using Localization = Hangline.Shell.Localization;
@@ -54,26 +53,30 @@ public sealed class OcrResultWindow : Window
         Loaded += (_, _) => Activate();
     }
 
-    public static async Task ShowForAsync(string path)
+    public static async Task ShowForAsync(string path, Window? owner = null)
     {
+        OcrReadResult result;
+        string? error = null;
         try
         {
-            OcrReadResult result = await OcrService.ReadAsync(path);
-            ShowOnUi(new OcrResultWindow(path, result));
+            result = await OcrService.ReadAsync(path);
         }
         catch (Exception ex)
         {
             Log.Error("ocr", ex);
-            ShowOnUi(new OcrResultWindow(
-                path, new OcrReadResult("", "", 0), ex.Message));
+            result = new OcrReadResult("", "", 0);
+            error = ex.Message;
         }
-    }
-
-    private static void ShowOnUi(Window window)
-    {
-        Dispatcher dispatcher = Application.Current.Dispatcher;
-        if (dispatcher.CheckAccess()) window.Show();
-        else dispatcher.BeginInvoke(() => window.Show());
+        if (owner is { IsVisible: false }) return;
+        var window = new OcrResultWindow(path, result, error);
+        if (owner is null) window.Show();
+        else
+        {
+            window.Owner = owner;
+            window.ShowInTaskbar = false;
+            window.WindowStartupLocation = WindowStartupLocation.CenterOwner;
+            window.ShowDialog();
+        }
     }
 
     private FrameworkElement Build()
