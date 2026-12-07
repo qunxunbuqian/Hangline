@@ -81,6 +81,12 @@ internal sealed class CapsLockHotKey : IDisposable
             if (isDown && IsAlt(vk)) _altDown = true;
             bool altDown = _altDown || (GetAsyncKeyState(VK_MENU) & 0x8000) != 0;
 
+            // If focus changed before the shortcut's key-up arrived, a later
+            // ordinary Caps Lock press starts a clean cycle instead of having
+            // its release swallowed by stale state from the shortcut.
+            if (vk == VK_CAPITAL && isDown && !altDown)
+                _suppressCapsLockUp = false;
+
             if (vk == VK_CAPITAL && isDown && altDown)
             {
                 _suppressCapsLockUp = true;
