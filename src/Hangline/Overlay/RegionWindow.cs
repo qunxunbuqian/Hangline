@@ -1,6 +1,5 @@
 using System.Windows;
 using System.Windows.Controls;
-using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Effects;
@@ -41,7 +40,6 @@ public sealed class RegionWindow : Window
     };
     private readonly Dictionary<SelectionHandle, Rectangle> _handles = [];
     private readonly Border _toolbar;
-    private readonly ToggleButton _ocrToggle;
 
     private readonly double _scale;
     private readonly RectD _origin;
@@ -53,6 +51,7 @@ public sealed class RegionWindow : Window
     private SelectionHandle _handle;
     private DragMode _mode;
     private bool _hasSelection;
+    private bool _recognizeText;
 
     private RegionWindow(MonitorInfo monitor)
     {
@@ -82,18 +81,22 @@ public sealed class RegionWindow : Window
         _canvas.Children.Add(_readout);
         AddHandles();
 
-        _ocrToggle = new ToggleButton
+        var ocr = new Button
         {
             Content = Localization.T("Recognize text"),
-            IsChecked = false,
             VerticalAlignment = VerticalAlignment.Center,
             Padding = new Thickness(10, 4, 10, 4),
             Margin = new Thickness(0, 0, 8, 0),
             ToolTip = Localization.T("Recognize text"),
+            Foreground = Brushes.White,
+            Background = new SolidColorBrush(Color.FromRgb(36, 112, 178)),
+            BorderThickness = new Thickness(0),
+            Cursor = Cursors.Hand,
         };
+        ocr.Click += (_, _) => Confirm(CaptureAction.RecognizeText);
         var confirm = ActionButton("✓", Color.FromRgb(52, 199, 89));
         confirm.ToolTip = Localization.T("Save");
-        confirm.Click += (_, _) => Confirm();
+        confirm.Click += (_, _) => Confirm(CaptureAction.Save);
         var cancel = ActionButton("×", Color.FromRgb(92, 92, 96));
         cancel.ToolTip = Localization.T("Cancel");
         cancel.Click += (_, _) => Close();
@@ -103,7 +106,7 @@ public sealed class RegionWindow : Window
             Orientation = Orientation.Horizontal,
             VerticalAlignment = VerticalAlignment.Center,
         };
-        actions.Children.Add(_ocrToggle);
+        actions.Children.Add(ocr);
         actions.Children.Add(confirm);
         actions.Children.Add(cancel);
         _toolbar = new Border
@@ -186,9 +189,9 @@ public sealed class RegionWindow : Window
         var window = new RegionWindow(monitor);
         Shell.Log.Write($"region: want {window.Left},{window.Top} {window.Width}x{window.Height}");
         bool? ok = window.ShowDialog();
-        Shell.Log.Write($"region closed: result={ok} ocr={window._ocrToggle.IsChecked == true}");
+        Shell.Log.Write($"region closed: result={ok} ocr={window._recognizeText}");
         return ok == true && !window._selection.IsEmpty
-            ? new RegionSelection(window._selection, window._ocrToggle.IsChecked == true)
+            ? new RegionSelection(window._selection, window._recognizeText)
             : null;
     }
 
@@ -290,12 +293,13 @@ public sealed class RegionWindow : Window
     private void OnKey(object sender, KeyEventArgs e)
     {
         if (e.Key == Key.Escape) { Close(); return; }
-        if (e.Key == Key.Enter && _hasSelection) Confirm();
+        if (e.Key == Key.Enter && _hasSelection) Confirm(CaptureAction.Save);
     }
 
-    private void Confirm()
+    private void Confirm(CaptureAction action)
     {
         if (!_hasSelection) return;
+        _recognizeText = CaptureActionRules.ShouldRecognize(action);
         _selection = ToPhysical(_dipSelection);
         DialogResult = true;
     }

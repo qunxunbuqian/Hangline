@@ -47,4 +47,11 @@ public class SelectionGeometryTests
         Assert.Equal(Selection.Right, resized.Right);
         Assert.Equal(Selection.Bottom, resized.Bottom);
     }
+
+    [Fact]
+    public void The_ocr_button_requests_recognition_without_a_second_confirmation()
+    {
+        Assert.True(CaptureActionRules.ShouldRecognize(CaptureAction.RecognizeText));
+        Assert.False(CaptureActionRules.ShouldRecognize(CaptureAction.Save));
+    }
 }
