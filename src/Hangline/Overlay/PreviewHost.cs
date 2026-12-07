@@ -33,7 +33,9 @@ public sealed class PreviewHost : Window
     };
 
     private readonly IReadOnlyList<PeggedItem> _items;
+    private readonly Grid _surface;
     private int _index;
+    private RectD _imageRect;
 
     private PreviewHost(IReadOnlyList<PeggedItem> items, int index)
     {
@@ -59,13 +61,14 @@ public sealed class PreviewHost : Window
             WindowState = WindowState.Maximized;
         }
 
-        var grid = new Grid { Margin = new Thickness(48, 40, 48, 64) };
-        grid.Children.Add(_image);
-        grid.Children.Add(_caption);
-        Content = grid;
+        _surface = new Grid { Margin = new Thickness(48, 40, 48, 64) };
+        _surface.Children.Add(_image);
+        _surface.Children.Add(_caption);
+        Content = _surface;
 
         KeyDown += OnKey;
-        MouseLeftButtonDown += (_, _) => Close();
+        MouseLeftButtonDown += OnClick;
+        _surface.SizeChanged += (_, _) => UpdateImageRect();
         Show();
         Activate();
         Focus();
@@ -94,6 +97,13 @@ public sealed class PreviewHost : Window
         }
     }
 
+    private void OnClick(object sender, MouseButtonEventArgs e)
+    {
+        Point point = e.GetPosition(_surface);
+        if (!PreviewGeometry.Contains(_imageRect, new Pt(point.X, point.Y)))
+            Close();
+    }
+
     private void ShowAt(int index)
     {
         if (index < 0 || index >= _items.Count) return;
@@ -103,6 +113,7 @@ public sealed class PreviewHost : Window
         try
         {
             _image.Source = Load(item.Path);
+            UpdateImageRect();
         }
         catch (Exception ex)
         {
@@ -111,6 +122,19 @@ public sealed class PreviewHost : Window
 
         string name = Path.GetFileName(item.Path);
         _caption.Text = _items.Count > 1 ? $"{name}    {index + 1} / {_items.Count}" : name;
+    }
+
+    private void UpdateImageRect()
+    {
+        if (_image.Source is not BitmapSource source)
+        {
+            _imageRect = RectD.Empty;
+            return;
+        }
+
+        _imageRect = PreviewGeometry.ImageBounds(
+            _surface.ActualWidth, _surface.ActualHeight,
+            source.PixelWidth, source.PixelHeight);
     }
 
     /// Decoded lazily and only as large as the screen needs: a 4K screenshot

@@ -12,9 +12,9 @@ namespace Hangline.Line;
 /// <summary>
 /// What a click, a hold, a drag or a right-click on one photo means.
 /// <para>
-/// The order matters and mirrors the original: a press starts the long-press
-/// clock, four points of movement hands over to the drag, and only a release
-/// that did neither counts as "copy this".
+/// The order matters: a press starts the long-press clock, four points of
+/// movement hands over to the drag, and a release that did neither opens the
+/// built-in full-screen preview.
 /// </para>
 /// </summary>
 public sealed class CardGestures
@@ -85,13 +85,6 @@ public sealed class CardGestures
         _motion.Press(Item.Id, true);
         _window.StartMotion();
 
-        if (e.ClickCount == 2)
-        {
-            Release();
-            Actions.Open(Item);
-            return;
-        }
-
         _hold.Start();
         e.Handled = true;
     }
@@ -116,13 +109,7 @@ public sealed class CardGestures
         Release();
         if (wasHold || wasDrag) return;
 
-        if (Actions.Copy(Item))
-        {
-            _model.CopiedId = Item.Id;
-            _motion.Nudge(Item.Id, 3);
-            _window.StartMotion();
-            _model.ClearCopiedFlag();
-        }
+        Actions.QuickLook(_model, Item);
     }
 
     private void Release()

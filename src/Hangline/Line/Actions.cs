@@ -55,8 +55,9 @@ public static class Actions
     /// force click, so the line also answers a middle click with it.
     public static void QuickLook(LineModel model, PeggedItem item)
     {
-        List<PeggedItem> live = model.Live().ToList();
+        List<PeggedItem> live = model.Live().Where(i => !i.IsRecording).ToList();
         int at = live.FindIndex(p => p.Id == item.Id);
+        if (at < 0) return;
         Overlay.PreviewHost.Show(live, Math.Max(0, at));
     }
 
