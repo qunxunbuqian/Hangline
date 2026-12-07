@@ -4,6 +4,7 @@ using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
+using System.Windows.Threading;
 using Hangline.Core;
 using Hangline.Interop;
 using Hangline.Shell;
@@ -11,7 +12,7 @@ using Hangline.Shell;
 namespace Hangline.Overlay;
 
 /// <summary>
-/// Quick Look: a full-screen look at a photo without opening anything.
+/// Quick Look: a normal-sized look at a photo without opening anything.
 /// <para>
 /// macOS has <c>QLPreviewPanel</c> behind a force click. Windows has no
 /// equivalent for a file that is not selected in Explorer, and PowerToys' Peek
@@ -41,37 +42,53 @@ public sealed class PreviewHost : Window
     {
         _items = items;
 
-        WindowStyle = WindowStyle.None;
-        ResizeMode = ResizeMode.NoResize;
-        ShowInTaskbar = false;
+        WindowStyle = WindowStyle.SingleBorderWindow;
+        ResizeMode = ResizeMode.CanResize;
+        ShowInTaskbar = true;
         Topmost = true;
         Background = new SolidColorBrush(Color.FromArgb(232, 12, 12, 14));
         WindowStartupLocation = WindowStartupLocation.Manual;
+        MinWidth = 480;
+        MinHeight = 320;
 
         var monitor = Dpi.MonitorAt(Dpi.CursorPhysical()) ?? Dpi.Monitors().FirstOrDefault();
         if (monitor.Handle != IntPtr.Zero)
         {
-            Left = monitor.Bounds.X / monitor.Scale;
-            Top = monitor.Bounds.Y / monitor.Scale;
-            Width = monitor.Bounds.Width / monitor.Scale;
-            Height = monitor.Bounds.Height / monitor.Scale;
+            double screenWidth = monitor.Bounds.Width / monitor.Scale;
+            double screenHeight = monitor.Bounds.Height / monitor.Scale;
+            SizeD window = PreviewGeometry.WindowSize(screenWidth, screenHeight);
+            Width = window.Width;
+            Height = window.Height;
+            Left = monitor.Bounds.X / monitor.Scale + (screenWidth - Width) / 2;
+            Top = monitor.Bounds.Y / monitor.Scale + (screenHeight - Height) / 2;
         }
         else
         {
-            WindowState = WindowState.Maximized;
+            Width = 1000;
+            Height = 720;
+            WindowStartupLocation = WindowStartupLocation.CenterScreen;
         }
 
-        _surface = new Grid { Margin = new Thickness(48, 40, 48, 64) };
+        _surface = new Grid
+        {
+            Margin = new Thickness(18, 14, 18, 14),
+            Focusable = true,
+        };
         _surface.Children.Add(_image);
         _surface.Children.Add(_caption);
         Content = _surface;
 
-        KeyDown += OnKey;
+        PreviewKeyDown += OnKey;
         MouseLeftButtonDown += OnClick;
+        Deactivated += (_, _) => Close();
         _surface.SizeChanged += (_, _) => UpdateImageRect();
+        Loaded += (_, _) => Dispatcher.BeginInvoke(DispatcherPriority.Input, new Action(() =>
+        {
+            Activate();
+            Focus();
+            Keyboard.Focus(_surface);
+        }));
         Show();
-        Activate();
-        Focus();
         ShowAt(index);
     }
 
@@ -87,12 +104,15 @@ public sealed class PreviewHost : Window
         {
             case Key.Escape or Key.Space or Key.Enter:
                 Close();
+                e.Handled = true;
                 break;
             case Key.Left or Key.Up:
                 ShowAt(_index - 1);
+                e.Handled = true;
                 break;
             case Key.Right or Key.Down:
                 ShowAt(_index + 1);
+                e.Handled = true;
                 break;
         }
     }
@@ -122,6 +142,9 @@ public sealed class PreviewHost : Window
 
         string name = Path.GetFileName(item.Path);
         _caption.Text = _items.Count > 1 ? $"{name}    {index + 1} / {_items.Count}" : name;
+        Title = _items.Count > 1
+            ? $"{name} - {index + 1}/{_items.Count} - Hangline"
+            : $"{name} - Hangline";
     }
 
     private void UpdateImageRect()

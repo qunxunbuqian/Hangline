@@ -26,4 +26,11 @@ public class PreviewGeometryTests
         Assert.True(PreviewGeometry.Contains(image, new Pt(300, 200)));
         Assert.False(PreviewGeometry.Contains(image, new Pt(20, 20)));
     }
+
+    [Fact]
+    public void The_preview_uses_a_normal_window_instead_of_the_whole_screen()
+    {
+        Assert.Equal(new SizeD(1200, 800), PreviewGeometry.WindowSize(1920, 1080));
+        Assert.Equal(new SizeD(720, 520), PreviewGeometry.WindowSize(800, 600));
+    }
 }
