@@ -8,6 +8,18 @@ namespace Hangline.Core;
 /// </summary>
 public static class LineRules
 {
+    public static IReadOnlyList<T> Move<T>(IReadOnlyList<T> items, int from, int to)
+    {
+        if (items.Count == 0) return [];
+        from = Num.Clamp(from, 0, items.Count - 1);
+        to = Num.Clamp(to, 0, items.Count - 1);
+        var moved = items.ToList();
+        T item = moved[from];
+        moved.RemoveAt(from);
+        moved.Insert(to, item);
+        return moved;
+    }
+
     public static bool AlreadyHung(IReadOnlyList<PeggedItem> items, string path) =>
         items.Any(i => FileKind.SamePath(i.Path, path) && !i.IsFalling);
 

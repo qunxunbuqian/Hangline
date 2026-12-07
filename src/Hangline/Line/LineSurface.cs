@@ -69,6 +69,10 @@ public sealed class LineSurface : Canvas
 
     public Rect? CardRect(Guid id) => _views.TryGetValue(id, out var v) ? v.HitRect(_model.Size) : null;
 
+    public int NearestCardIndex(double surfaceX) =>
+        Layout.NearestIndex(surfaceX, _model.Items.Count, _width, Layout.Spacing(_model.Size),
+            _model.Visible, _model.Scroll, _model.KeepOnLine);
+
     public void ApplyMotions()
     {
         foreach ((Guid id, CardView view) in _views)

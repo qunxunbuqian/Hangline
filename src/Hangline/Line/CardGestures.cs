@@ -32,6 +32,7 @@ public sealed class CardGestures
     private bool _armed;
     private bool _held;
     private bool _dragging;
+    private bool _reordering;
 
     public CardGestures(CardView view, LineWindow window)
     {
@@ -61,7 +62,12 @@ public sealed class CardGestures
             if (e.ChangedButton == MouseButton.Middle) Actions.QuickLook(_model, Item);
         };
         view.MouseWheel += OnWheel;
-        view.MouseLeave += (_, _) => { _hold.Stop(); if (_armed) Release(); };
+        view.MouseLeave += (_, _) =>
+        {
+            if (_reordering) return;
+            _hold.Stop();
+            if (_armed) Release();
+        };
     }
 
     private PeggedItem Item => _view.Item;
@@ -81,6 +87,7 @@ public sealed class CardGestures
         _armed = true;
         _held = false;
         _dragging = false;
+        _reordering = false;
         _model.PressedId = Item.Id;
         _motion.Press(Item.Id, true);
         _window.StartMotion();
@@ -95,8 +102,27 @@ public sealed class CardGestures
         Point now = e.GetPosition(_view);
         if (Math.Sqrt((now.X - _down.X) * (now.X - _down.X) + (now.Y - _down.Y) * (now.Y - _down.Y)) < DragSlop) return;
 
-        _dragging = true;
         _hold.Stop();
+
+        if (_reordering)
+        {
+            ReorderAt(e);
+            return;
+        }
+
+        double dx = now.X - _down.X;
+        double dy = now.Y - _down.Y;
+        if (Math.Abs(dx) > Math.Abs(dy) * 1.2)
+        {
+            _reordering = true;
+            _model.DraggingId = Item.Id;
+            _view.Cursor = Cursors.SizeWE;
+            _view.CaptureMouse();
+            ReorderAt(e);
+            return;
+        }
+
+        _dragging = true;
         Release();
         DragOut();
     }
@@ -104,6 +130,17 @@ public sealed class CardGestures
     private void OnUp(object sender, MouseButtonEventArgs e)
     {
         if (!_armed) return;
+        if (_reordering)
+        {
+            _reordering = false;
+            _model.DraggingId = null;
+            _view.Cursor = Cursors.Arrow;
+            _view.ReleaseMouseCapture();
+            Release();
+            _window.RefreshAfterGesture();
+            return;
+        }
+
         bool wasHold = _held;
         bool wasDrag = _dragging;
         Release();
@@ -119,6 +156,15 @@ public sealed class CardGestures
         if (_model.PressedId == Item.Id) _model.PressedId = null;
         _motion.Press(Item.Id, false);
         _window.StartMotion();
+    }
+
+    private void ReorderAt(MouseEventArgs e)
+    {
+        Point screen = _view.PointToScreen(e.GetPosition(_view));
+        int target = _window.NearestCardIndex(screen);
+        if (target < 0) return;
+        if (_model.Move(Item.Id, target))
+            _window.RefreshAfterGesture();
     }
 
     /// Long press: the original hands the photo to the system Markup editor,

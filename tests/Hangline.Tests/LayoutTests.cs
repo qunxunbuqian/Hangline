@@ -54,6 +54,14 @@ public class LayoutTests
         Assert.Equal(600, Layout.CardX(0, 1, 1200, 174, 8, 0, null), 1);
 
     [Fact]
+    public void The_nearest_card_is_found_from_the_pointer_position()
+    {
+        Assert.Equal(0, Layout.NearestIndex(430, 3, 1200, 174, 8, 0, null));
+        Assert.Equal(1, Layout.NearestIndex(600, 3, 1200, 174, 8, 0, null));
+        Assert.Equal(2, Layout.NearestIndex(760, 3, 1200, 174, 8, 0, null));
+    }
+
+    [Fact]
     public void Photos_pull_closer_rather_than_hanging_off_the_edge()
     {
         // 12 photos on a 1200 wide screen: step shrinks below the normal spacing

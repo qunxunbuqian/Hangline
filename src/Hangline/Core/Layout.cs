@@ -118,6 +118,22 @@ public static class Layout
         return width / 2 - gaps * step / 2 + index * step;
     }
 
+    public static int NearestIndex(double x, int count, double width, double spacing,
+                                   int visible, double scroll, int? keepOnLine)
+    {
+        if (count <= 0) return -1;
+        int best = 0;
+        double bestDistance = double.MaxValue;
+        for (int i = 0; i < count; i++)
+        {
+            double distance = Math.Abs(x - CardX(i, count, width, spacing, visible, scroll, keepOnLine));
+            if (distance >= bestDistance) continue;
+            best = i;
+            bestDistance = distance;
+        }
+        return best;
+    }
+
     /// Photos scrolled towards an edge fade out before they reach it.
     public static double EdgeFade(double x, double width) =>
         Math.Min(1, Math.Max(0, Math.Min(x, width - x) / EdgeFadeBand));

@@ -62,6 +62,21 @@ public sealed class LineModel
 
     public PeggedItem? FindByPath(string path) => _items.FirstOrDefault(i => FileKind.SamePath(i.Path, path));
 
+    /// <summary>Move a card to another position on the line, preserving order.</summary>
+    public bool Move(Guid id, int targetIndex)
+    {
+        int from = _items.FindIndex(item => item.Id == id);
+        if (from < 0) return false;
+        targetIndex = Num.Clamp(targetIndex, 0, _items.Count - 1);
+        if (from == targetIndex) return false;
+
+        IReadOnlyList<PeggedItem> reordered = LineRules.Move(_items, from, targetIndex);
+        _items.Clear();
+        _items.AddRange(reordered);
+        Changed?.Invoke();
+        return true;
+    }
+
     public bool IsInInbox(Guid id)
     {
         PeggedItem? item = Find(id);

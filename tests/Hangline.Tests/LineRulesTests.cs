@@ -5,6 +5,14 @@ namespace Hangline.Tests;
 
 public class LineRulesTests
 {
+    [Fact]
+    public void An_item_can_be_moved_left_or_right_without_losing_the_others()
+    {
+        var items = new[] { "a", "b", "c", "d" };
+        Assert.Equal(new[] { "a", "c", "d", "b" }, LineRules.Move(items, 1, 3));
+        Assert.Equal(new[] { "d", "a", "b", "c" }, LineRules.Move(items, 3, 0));
+    }
+
     private static PeggedItem Item(string path, bool falling = false) =>
         new() { Path = path, IsFalling = falling };
 

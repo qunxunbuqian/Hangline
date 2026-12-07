@@ -184,6 +184,13 @@ public sealed class LineWindow : Window, ILineHost
             dip.Value.Height * _scale);
     }
 
+    /// <summary>Nearest card under a screen-space point, for drag reordering.</summary>
+    public int NearestCardIndex(Point screenPoint)
+    {
+        Point local = PointFromScreen(screenPoint);
+        return _surface.NearestCardIndex(local.X);
+    }
+
     public void ShowAt(double x, double y) => Place(MonitorAt(new Pt(x, y)));
 
     // MARK: - ILineHost
