@@ -26,6 +26,8 @@ public sealed partial class AppServices
         new(0x46, HotKeyModifiers.Control | HotKeyModifiers.Alt | HotKeyModifiers.Shift, "F");
     public static Shortcut WindowDefault { get; } =
         new(0x57, HotKeyModifiers.Control | HotKeyModifiers.Alt | HotKeyModifiers.Shift, "W");
+    public static Shortcut OcrDefault { get; } =
+        new(0x4F, HotKeyModifiers.Control | HotKeyModifiers.Alt | HotKeyModifiers.Shift, "O");
 
     private void StartupInputs()
     {
@@ -41,6 +43,7 @@ public sealed partial class AppServices
         Keys.TryBind(Region, ShortcutFor(Region), CaptureRegion);
         Keys.TryBind(Fullscreen, ShortcutFor(Fullscreen), CaptureFullscreen);
         Keys.TryBind(Window, ShortcutFor(Window), CaptureWindow);
+        Keys.TryBind(Ocr, ShortcutFor(Ocr), CaptureRegionForOcr);
         ApplySnapshotKey();
 
         Clipboards = new ClipboardWatcher(Sink);
@@ -98,10 +101,26 @@ public sealed partial class AppServices
         if (shot is not null) HangFile(shot.Value.Path, shot.Value.Captured);
     }
 
+    public void CaptureRegionForOcr()
+    {
+        MonitorInfo? monitor = Dpi.MonitorAt(Dpi.CursorPhysical()) ?? Dpi.Monitors().FirstOrDefault();
+        if (monitor is null) return;
+
+        RectD? selection = RegionWindow.Select(monitor.Value);
+        if (selection is null) return;
+
+        Capturer.Result? shot = Capturer.Region(selection.Value);
+        if (shot is null) return;
+
+        HangFile(shot.Value.Path, shot.Value.Captured);
+        _ = OcrResultWindow.ShowForAsync(shot.Value.Path);
+    }
+
     public const string Toggle = "toggle";
     public const string Region = "region";
     public const string Fullscreen = "fullscreen";
     public const string Window = "window";
+    public const string Ocr = "ocr";
     public const string Snapshot = "snapshot";
 
     /// <summary>
@@ -118,6 +137,7 @@ public sealed partial class AppServices
         Region => RegionDefault,
         Fullscreen => FullscreenDefault,
         Window => WindowDefault,
+        Ocr => OcrDefault,
         _ => Shortcut.None,
     };
 
@@ -131,6 +151,7 @@ public sealed partial class AppServices
             Region => Settings.RegionShortcut,
             Fullscreen => Settings.FullscreenShortcut,
             Window => Settings.WindowShortcut,
+            Ocr => Settings.OcrShortcut,
             _ => null,
         }) ?? DefaultFor(name),
     };
@@ -151,6 +172,7 @@ public sealed partial class AppServices
             case Region: Settings.RegionShortcut = Settings.ToSettings(shortcut); break;
             case Fullscreen: Settings.FullscreenShortcut = Settings.ToSettings(shortcut); break;
             case Window: Settings.WindowShortcut = Settings.ToSettings(shortcut); break;
+            case Ocr: Settings.OcrShortcut = Settings.ToSettings(shortcut); break;
             default: return;
         }
         Save();
@@ -205,6 +227,7 @@ public sealed partial class AppServices
         Region => CaptureRegion,
         Fullscreen => CaptureFullscreen,
         Window => CaptureWindow,
+        Ocr => CaptureRegionForOcr,
         Snapshot => CaptureRegion,
         _ => () => { },
     };

@@ -59,6 +59,25 @@ public class SettingsTests : IDisposable
     }
 
     [Fact]
+    public void Ocr_shortcut_round_trips_and_has_an_expected_default()
+    {
+        var store = new SettingsStore(_dir);
+        Settings s = store.Load();
+        s.OcrShortcut = Settings.ToSettings(
+            new Shortcut(0x4F, HotKeyModifiers.Control | HotKeyModifiers.Alt | HotKeyModifiers.Shift, "O"));
+        store.Save(s);
+
+        Settings again = store.Load();
+        var loaded = new Shortcut(
+            again.OcrShortcut!.VirtualKey,
+            (HotKeyModifiers)again.OcrShortcut.Modifiers,
+            again.OcrShortcut.Key);
+
+        Assert.Equal("Ctrl+Alt+Shift+O", loaded.Display);
+        Assert.Equal("Ctrl+Alt+Shift+O", AppServices.OcrDefault.Display);
+    }
+
+    [Fact]
     public void Normalize_drops_a_shortcut_that_could_never_fire_but_keeps_a_deliberate_off()
     {
         var s = new Settings

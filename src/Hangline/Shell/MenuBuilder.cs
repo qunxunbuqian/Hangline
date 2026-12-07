@@ -44,6 +44,8 @@ public static class MenuBuilder
             T("Images you copy hang on the line too"),
             on => app.SetClipboardEnabled(on));
 
+        Add(menu.Items, T("Capture text with OCR"), app.CaptureRegionForOcr);
+
         // These three are independent switches, not a choice: the original
         // shows them as three checkmarks too. Radio buttons here would lie.
         var bring = Submenu(menu.Items, T("Bring the line down"));

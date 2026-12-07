@@ -52,6 +52,7 @@ public sealed class Settings
     public ShortcutSettings? RegionShortcut { get; set; }
     public ShortcutSettings? FullscreenShortcut { get; set; }
     public ShortcutSettings? WindowShortcut { get; set; }
+    public ShortcutSettings? OcrShortcut { get; set; }
 
     /// "auto" follows Windows; "zh-Hans" and "en" force one.
     public string Language { get; set; } = "auto";
@@ -98,6 +99,7 @@ public sealed class Settings
         RegionShortcut = Kept(RegionShortcut);
         FullscreenShortcut = Kept(FullscreenShortcut);
         WindowShortcut = Kept(WindowShortcut);
+        OcrShortcut = Kept(OcrShortcut);
     }
 }
 

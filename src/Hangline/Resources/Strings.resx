@@ -301,4 +301,10 @@
   <data name="OCR failed: {0}" xml:space="preserve">
     <value>OCR failed: {0}</value>
   </data>
+  <data name="Capture text with OCR" xml:space="preserve">
+    <value>Capture text with OCR</value>
+  </data>
+  <data name="OCR region capture" xml:space="preserve">
+    <value>OCR region capture</value>
+  </data>
 </root>

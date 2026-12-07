@@ -118,6 +118,7 @@ public sealed class SettingsWindow : Window
         body.Children.Add(ShortcutRow(AppServices.Region, T("Region capture")));
         body.Children.Add(ShortcutRow(AppServices.Fullscreen, T("Full-screen capture")));
         body.Children.Add(ShortcutRow(AppServices.Window, T("Active window")));
+        body.Children.Add(ShortcutRow(AppServices.Ocr, T("OCR region capture")));
 
         body.Children.Add(Header(T("Print Screen")));
         body.Children.Add(Row(T("Handle screenshots"), T("While this is on, Hangline registers the Print Screen key and a press starts a region capture"),
