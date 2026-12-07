@@ -18,6 +18,8 @@ public sealed class LineSurface : Canvas
     private readonly MotionController _motion;
     private readonly Dictionary<Guid, CardView> _views = [];
     private readonly TranslateTransform _shift = new();
+    private Guid? _reorderId;
+    private double _reorderX;
 
     /// Set HANGLINE_LAYOUT=1 to have the first card's geometry written to the log.
     private static readonly bool LayoutTrace =
@@ -69,9 +71,39 @@ public sealed class LineSurface : Canvas
 
     public Rect? CardRect(Guid id) => _views.TryGetValue(id, out var v) ? v.HitRect(_model.Size) : null;
 
-    public int NearestCardIndex(double surfaceX) =>
-        Layout.NearestIndex(surfaceX, _model.Items.Count, _width, Layout.Spacing(_model.Size),
+    public bool Reordering => _reorderId is not null;
+
+    public double BeginReorder(Guid id, double pointerX)
+    {
+        CardMotion motion = _motion.Get(id);
+        _reorderId = id;
+        _reorderX = motion.LineX;
+        motion.Reordering = true;
+        SetZIndex(_views[id], 1);
+        return pointerX - motion.LineX;
+    }
+
+    public void ReorderTo(Guid id, double x)
+    {
+        if (_reorderId != id) return;
+        _reorderX = Math.Clamp(x, 0, _width);
+        int index = Layout.NearestIndex(_reorderX, _model.Items.Count, _width, Layout.Spacing(_model.Size),
             _model.Visible, _model.Scroll, _model.KeepOnLine);
+        // Move raises Changed synchronously when the logical slot changes.
+        if (!_model.Move(id, index)) LayoutCards();
+    }
+
+    public void EndReorder(Guid id)
+    {
+        if (_reorderId != id) return;
+        _reorderId = null;
+        if (_views.TryGetValue(id, out CardView? view))
+        {
+            SetZIndex(view, 0);
+            _motion.Get(id).Reordering = false;
+        }
+        LayoutCards(settlingId: id);
+    }
 
     public void ApplyMotions()
     {
@@ -136,7 +168,7 @@ public sealed class LineSurface : Canvas
         };
     }
 
-    private void LayoutCards()
+    private void LayoutCards(Guid? settlingId = null)
     {
         double spacing = Layout.Spacing(_model.Size);
         IReadOnlyList<PeggedItem> items = _model.Items;
@@ -147,17 +179,22 @@ public sealed class LineSurface : Canvas
             PeggedItem item = items[index];
             if (!_views.TryGetValue(item.Id, out CardView? view) || view is null) continue;
 
-            double x = Layout.CardX(index, count, _width, spacing, _model.Visible, _model.Scroll, _model.KeepOnLine);
+            CardMotion motion = _motion.Get(item.Id);
+            bool dragged = _reorderId == item.Id;
+            double slot = Layout.CardX(index, count, _width, spacing, _model.Visible, _model.Scroll, _model.KeepOnLine);
+            if (dragged) motion.FollowOnLine(_reorderX);
+            else motion.PlaceOnLine(slot, animate: Reordering || settlingId == item.Id);
+            double x = motion.LineX;
             double ropeY = Layout.RopeY(x, _width);
             double height = _height - ropeY;
 
             view.RopeY = ropeY;
-            view.EdgeFade = Layout.EdgeFade(x, _width);
+            view.EdgeFade = dragged ? 1 : Layout.EdgeFade(x, _width);
             view.Width = Layout.CardWidth(_model.Size);
             view.Height = Math.Max(1, height);
 
             SetLeft(view, x - view.Width / 2);
-            SetTop(view, Layout.PinTopY(ropeY) + _motion.Get(item.Id).ArrivalY);
+            SetTop(view, Layout.PinTopY(ropeY) + motion.ArrivalY);
 
             if (LayoutTrace && index == 0)
             {

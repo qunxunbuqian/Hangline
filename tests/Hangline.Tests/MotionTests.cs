@@ -134,6 +134,29 @@ public class MotionTests
         motion.ClearHovers();
         Assert.False(motion.Get(id).Hovered);
     }
+
+    [Fact]
+    public void A_reordered_card_slides_from_its_current_position_even_when_retargeted()
+    {
+        var motion = new Line.MotionController();
+        var id = Guid.NewGuid();
+        motion.SkipArrival(id);
+        var card = motion.Get(id);
+
+        card.PlaceOnLine(100, animate: false);
+        card.PlaceOnLine(270, animate: true);
+        Assert.Equal(100, card.LineX);
+        Assert.True(motion.Tick(1.0 / 60));
+        Assert.InRange(card.LineX, 101, 269);
+        double inFlight = card.LineX;
+
+        card.PlaceOnLine(20, animate: true);
+        Assert.Equal(inFlight, card.LineX);
+        for (int i = 0; i < 60 && motion.Tick(1.0 / 60); i++)
+            card.PlaceOnLine(20, animate: false);
+        Assert.Equal(20, card.LineX);
+        Assert.False(motion.Tick(1.0 / 60));
+    }
 }
 
 public class RevealTests

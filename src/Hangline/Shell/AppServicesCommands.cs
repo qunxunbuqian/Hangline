@@ -45,6 +45,14 @@ public sealed partial class AppServices
         Tray.RefreshIcon();
     }
 
+    public void SetRecycleOnClear(bool on)
+    {
+        Settings.RecycleOnClear = on;
+        Save();
+    }
+
+    public void ClearLine() => Line?.TakeEverythingDown(Settings.RecycleOnClear);
+
     public void SetSounds(bool on)
     {
         Settings.SoundOff = !on;

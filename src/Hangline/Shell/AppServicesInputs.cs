@@ -58,13 +58,14 @@ public sealed partial class AppServices
 
     public void OnWatchedFolderChanged() => OnUi(() => Model.Prune());
 
-    public PeggedItem? HangFile(string path, RectD? captured = null)
+    public PeggedItem? HangFile(string path, RectD? captured = null, bool recycleOverflow = true)
     {
         // A capture knows which screen it came from; the line goes there rather
         // than on whichever screen it last happened to be on.
         if (captured is { } from) LineWindow?.PlaceForCapture(from);
 
-        PeggedItem? item = Model.Hang(path, flying: true, quietly: Settings.QuietHang, captured: captured);
+        PeggedItem? item = Model.Hang(path, flying: true, quietly: Settings.QuietHang, captured: captured,
+            recycleOverflow: recycleOverflow);
         if (item is null) return null;
 
         // The line has to be down before anything can fly onto it, so the peek

@@ -14,7 +14,7 @@ namespace Hangline.Line;
 /// <para>
 /// The order matters: a press starts the long-press clock, four points of
 /// movement hands over to the drag, and a release that did neither opens the
-/// built-in full-screen preview.
+/// built-in preview.
 /// </para>
 /// </summary>
 public sealed class CardGestures
@@ -33,6 +33,7 @@ public sealed class CardGestures
     private bool _held;
     private bool _dragging;
     private bool _reordering;
+    private double _grabOffsetX;
 
     public CardGestures(CardView view, LineWindow window)
     {
@@ -54,6 +55,7 @@ public sealed class CardGestures
         view.MouseLeftButtonDown += OnDown;
         view.MouseMove += OnMove;
         view.MouseLeftButtonUp += OnUp;
+        view.LostMouseCapture += (_, _) => EndReorder();
         view.MouseRightButtonUp += (_, _) => ShowMenu();
         // The closest Windows has to a force click: WPF has no middle-button
         // event on UIElement, so the tunneling press is filtered by button.
@@ -83,7 +85,7 @@ public sealed class CardGestures
             return;
         }
 
-        _down = e.GetPosition(_view);
+        _down = e.GetPosition(_window);
         _armed = true;
         _held = false;
         _dragging = false;
@@ -99,26 +101,27 @@ public sealed class CardGestures
     private void OnMove(object sender, MouseEventArgs e)
     {
         if (!_armed || _dragging || e.LeftButton != MouseButtonState.Pressed) return;
-        Point now = e.GetPosition(_view);
-        if (Math.Sqrt((now.X - _down.X) * (now.X - _down.X) + (now.Y - _down.Y) * (now.Y - _down.Y)) < DragSlop) return;
-
-        _hold.Stop();
+        Point now = e.GetPosition(_window);
 
         if (_reordering)
         {
-            ReorderAt(e);
+            _window.ReorderTo(Item.Id, now.X - _grabOffsetX);
             return;
         }
 
         double dx = now.X - _down.X;
         double dy = now.Y - _down.Y;
+        if (dx * dx + dy * dy < DragSlop * DragSlop) return;
+
+        _hold.Stop();
         if (Math.Abs(dx) > Math.Abs(dy) * 1.2)
         {
+            if (!_view.CaptureMouse()) { Release(); return; }
             _reordering = true;
             _model.DraggingId = Item.Id;
             _view.Cursor = Cursors.SizeWE;
-            _view.CaptureMouse();
-            ReorderAt(e);
+            _grabOffsetX = _window.BeginReorder(Item.Id, _down.X);
+            _window.ReorderTo(Item.Id, now.X - _grabOffsetX);
             return;
         }
 
@@ -132,12 +135,10 @@ public sealed class CardGestures
         if (!_armed) return;
         if (_reordering)
         {
-            _reordering = false;
-            _model.DraggingId = null;
-            _view.Cursor = Cursors.Arrow;
+            _window.ReorderTo(Item.Id, e.GetPosition(_window).X - _grabOffsetX);
+            EndReorder();
             _view.ReleaseMouseCapture();
-            Release();
-            _window.RefreshAfterGesture();
+            e.Handled = true;
             return;
         }
 
@@ -158,13 +159,15 @@ public sealed class CardGestures
         _window.StartMotion();
     }
 
-    private void ReorderAt(MouseEventArgs e)
+    private void EndReorder()
     {
-        Point screen = _view.PointToScreen(e.GetPosition(_view));
-        int target = _window.NearestCardIndex(screen);
-        if (target < 0) return;
-        if (_model.Move(Item.Id, target))
-            _window.RefreshAfterGesture();
+        if (!_reordering) return;
+        _reordering = false;
+        _model.DraggingId = null;
+        _view.Cursor = null;
+        _window.EndReorder(Item.Id);
+        Release();
+        _window.RefreshAfterGesture();
     }
 
     /// Long press: the original hands the photo to the system Markup editor,
@@ -215,7 +218,7 @@ public sealed class CardGestures
 
     private void OnWheel(object sender, MouseWheelEventArgs e)
     {
-        _model.ScrollBy(e.Delta < 0 ? 12 : -12);
+        if (!_reordering) _model.ScrollBy(e.Delta < 0 ? 12 : -12);
         e.Handled = true;
     }
 

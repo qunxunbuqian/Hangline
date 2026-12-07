@@ -69,6 +69,7 @@ public sealed partial class AppServices
         Model.Changed += QueueSave;
 
         var window = new LineWindow(Model) { Owner = null };
+        window.FileDropped += path => HangFile(path, recycleOverflow: false) is not null;
         LineWindow = window;
         Line = window;
         window.StartPolling();

@@ -66,9 +66,16 @@ public sealed class SettingsWindow : Window
         body.Children.Add(Header(T("The line")));
         body.Children.Add(Row(T("Line is down"), T("Show or hide the line; the shortcut does the same"),
             Check(_app.Line is { Revealed: true }, on => _app.ToggleLine(), enabled: _app.Line is not null)));
-        body.Children.Add(Row(T("Take everything down"), T("Photos in Hangline's folder go to the Recycle Bin; others are only taken off the line"),
-            Push(T("Take down now"), () => _app.Line?.TakeEverythingDown(),
-                enabled: _app.Line is not null && _app.Line.LiveCount > 0)));
+        var clear = Push(T(s.RecycleOnClear ? "Delete screenshots on the line" : "Take down now"),
+            _app.ClearLine, enabled: _app.Line is not null);
+        body.Children.Add(Row(T("One-click screenshot deletion"),
+            T("Only screenshots in Hangline's folder go to the Recycle Bin. Other files are kept."),
+            Check(s.RecycleOnClear, on =>
+            {
+                _app.SetRecycleOnClear(on);
+                clear.Content = T(on ? "Delete screenshots on the line" : "Take down now");
+            })));
+        body.Children.Add(Row(T("Clear the line"), null, clear));
 
         body.Children.Add(Header(T("Where screenshots come from")));
         body.Children.Add(Row(T("Handle screenshots"),
@@ -231,7 +238,7 @@ public sealed class SettingsWindow : Window
         return panel;
     }
 
-    private static FrameworkElement Push(string text, Action onClick, bool enabled = true)
+    private static Button Push(string text, Action onClick, bool enabled = true)
     {
         var button = new Button
         {

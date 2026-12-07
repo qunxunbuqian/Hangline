@@ -27,6 +27,8 @@ public sealed class Settings
     /// Images put on the clipboard are hung too.
     public bool ClipboardEnabled { get; set; }
 
+    public bool RecycleOnClear { get; set; }
+
     /// Up to three extra folders to watch.
     public List<string> ExtraFolders { get; set; } = [];
 

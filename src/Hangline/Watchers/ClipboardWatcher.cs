@@ -109,10 +109,9 @@ public sealed class ClipboardWatcher : IDisposable
     {
         bool files = Clipboard.ContainsFileDropList();
         bool text = Clipboard.ContainsText();
-        bool hasImage = Clipboard.ContainsImage();
 
         // Only which formats arrived, never what was on the clipboard.
-        Log.Write($"clipboard: files={files} text={text} image={hasImage}");
+        Log.Write($"clipboard: files={files} text={text}");
 
         if (files)
         {
@@ -120,19 +119,13 @@ public sealed class ClipboardWatcher : IDisposable
             return;
         }
 
-        if (!hasImage) return;
-
-        byte[]? raw = ClipboardDibV5();
-        string source = "DIBV5";
-        if (raw is null) { raw = ClipboardPng(); source = "PNG"; }
+        byte[]? raw = ReadClipboardPng(Clipboard.GetDataObject(), out string? source);
+        if (raw is null) { raw = ClipboardDibV5(); source = "DIBV5"; }
         if (raw is null) { raw = DecodeToPng(); source = "GetImage"; }
         if (raw is null || raw.LongLength == 0) return;
         Log.Write($"clipboard image: {raw.LongLength} bytes via {source}");
 
-        // A screenshot tool that hands over a bitmap (WeChat's Alt+A) gives a
-        // PNG with a transparent background. Keeping the transparency would
-        // hang a picture of nothing, so it is composited onto white: that is
-        // what the desktop behind the window looked like.
+        // Keep the existing white backing for screenshots with transparent margins.
         byte[] png = FlattenOntoWhite(raw);
         if (png.LongLength > MaxBytes) return;
         if (_lastBytes is not null && _lastBytes.AsSpan().SequenceEqual(png)) return;
@@ -155,9 +148,9 @@ public sealed class ClipboardWatcher : IDisposable
     private void HangCopiedFiles()
     {
         int hung = 0;
-        foreach (string path in Clipboard.GetFileDropList())
+        foreach (string? path in Clipboard.GetFileDropList())
         {
-            if (!FileKind.IsImage(path) || !File.Exists(path)) continue;
+            if (path is null || !FileKind.IsImage(path) || !File.Exists(path)) continue;
             ImageCopied?.Invoke(path);
             hung++;
         }
@@ -165,21 +158,15 @@ public sealed class ClipboardWatcher : IDisposable
     }
 
     /// <summary>
-    /// The clipboard's own PNG bytes, when the copying app put a PNG there.
-    /// WPF's <c>Clipboard.GetImage()</c> goes through CF_DIB, a 24-bit format
-    /// with no transparency, so a screenshot with a transparent background
-    /// arrives with its margins already flattened to black. CF_DIBV5 is the
-    /// DIB flavour that does carry an alpha channel, so it is read first.
+    /// The alpha-capable bitmap fallback when the copying app did not provide PNG.
     /// </summary>
     private static byte[]? ClipboardDibV5()
     {
-        IntPtr handle = IntPtr.Zero;
+        if (!NativeMethods.IsClipboardFormatAvailable(NativeMethods.CF_DIBV5)) return null;
+        if (!NativeMethods.OpenClipboard(IntPtr.Zero)) return null;
         try
         {
-            if (!NativeMethods.IsClipboardFormatAvailable(NativeMethods.CF_DIBV5)) return null;
-            if (!NativeMethods.OpenClipboard(IntPtr.Zero)) return null;
-
-            handle = NativeMethods.GetClipboardData(NativeMethods.CF_DIBV5);
+            IntPtr handle = NativeMethods.GetClipboardData(NativeMethods.CF_DIBV5);
             if (handle == IntPtr.Zero) return null;
 
             IntPtr data = NativeMethods.GlobalLock(handle);
@@ -187,7 +174,7 @@ public sealed class ClipboardWatcher : IDisposable
             try
             {
                 ulong size = NativeMethods.GlobalSize(handle).ToUInt64();
-                if (size < 124) return null;         // smaller than a v5 header
+                if (size < 124 || size > MaxBytes) return null;
 
                 var buffer = new byte[size];
                 System.Runtime.InteropServices.Marshal.Copy(data, buffer, 0, (int)size);
@@ -205,7 +192,7 @@ public sealed class ClipboardWatcher : IDisposable
         }
         finally
         {
-            if (handle != IntPtr.Zero) NativeMethods.CloseClipboard();
+            NativeMethods.CloseClipboard();
         }
     }
 
@@ -221,17 +208,16 @@ public sealed class ClipboardWatcher : IDisposable
         int height = BitConverter.ToInt32(dib, 8);
         short bits = BitConverter.ToInt16(dib, 14);
         uint compression = BitConverter.ToUInt32(dib, 16);
-        // BITMAPV5HEADER: the colour and alpha masks sit at 40/44/48/52.
-        uint redMask = BitConverter.ToUInt32(dib, 40);
-        uint greenMask = BitConverter.ToUInt32(dib, 44);
-        uint blueMask = BitConverter.ToUInt32(dib, 48);
+        // BITMAPV5HEADER: the alpha mask sits at byte 52.
         uint alphaMask = BitConverter.ToUInt32(dib, 52);
 
         // BI_RGB is the only compression a screenshot tool writes; anything
         // else means this reader does not apply.
-        if (width <= 0 || height <= 0 || bits != 32 || compression != 0) return null;
+        long rows = Math.Abs((long)height);
+        if (width <= 0 || rows == 0 || (long)width * rows > MaxPixels || bits != 32 || compression != 0)
+            return null;
 
-        int absH = Math.Abs(height);
+        int absH = (int)rows;
         int stride = width * 4;
         int header = 124;                            // sizeof(BITMAPV5HEADER)
         int expected = header + stride * absH;
@@ -261,30 +247,42 @@ public sealed class ClipboardWatcher : IDisposable
         encoder.Save(ms);
         return ms.ToArray();
     }
-    /// <summary>
-    /// <c>Clipboard.GetImage()</c> goes through CF_DIB, which is a 24-bit
-    /// format with no transparency, so a screenshot with a transparent
-    /// background (WeChat's Alt+A is the one that does this) would arrive
-    /// with its margins already flattened to black.
-    /// </summary>
-    private static byte[]? ClipboardPng()
+    // WeChat registers image/png, and its DIB may decode with every alpha byte zero.
+    private static readonly string[] PngFormats = ["PNG", "image/png"];
+
+    internal static byte[]? ReadClipboardPng(IDataObject? data, out string? source)
     {
-        try
+        source = null;
+        if (data is null) return null;
+
+        foreach (string format in PngFormats)
         {
-            // WPF's DataFormats has no constant for it; the format is
-            // registered under the plain name "PNG".
-            const string Png = "PNG";
-            if (!Clipboard.ContainsData(Png)) return null;
-            object? raw = Clipboard.GetData(Png);
-            if (raw is MemoryStream ms && ms.Length > 0) return ms.ToArray();
-            if (raw is byte[] bytes && bytes.Length > 0) return bytes;
-            return null;
+            if (!data.GetDataPresent(format, autoConvert: false)) continue;
+            try
+            {
+                byte[]? bytes = data.GetData(format, autoConvert: false) switch
+                {
+                    MemoryStream stream when stream.Length is > 0 and <= MaxBytes => stream.ToArray(),
+                    byte[] buffer when buffer.LongLength is > 0 and <= MaxBytes => buffer,
+                    _ => null,
+                };
+                if (bytes is null) continue;
+
+                using var input = new MemoryStream(bytes, writable: false);
+                var decoder = new PngBitmapDecoder(input, BitmapCreateOptions.PreservePixelFormat,
+                    BitmapCacheOption.OnDemand);
+                BitmapFrame frame = decoder.Frames[0];
+                if ((long)frame.PixelWidth * frame.PixelHeight is <= 0 or > MaxPixels) continue;
+
+                source = format;
+                return bytes;
+            }
+            catch (Exception ex)
+            {
+                Log.Write($"clipboard {format}: {ex.GetType().Name} {ex.Message}");
+            }
         }
-        catch (Exception ex)
-        {
-            Log.Write($"clipboard png: {ex.GetType().Name} {ex.Message}");
-            return null;
-        }
+        return null;
     }
 
     /// <summary>
@@ -304,7 +302,8 @@ public sealed class ClipboardWatcher : IDisposable
             if (image.Format == PixelFormats.Bgr24 || image.Format == PixelFormats.Rgb24)
                 return png;                     // already opaque
 
-            var material = new WriteableBitmap(image);
+            // Convert palettes and premultiplied alpha to a known pixel layout.
+            var material = new FormatConvertedBitmap(image, PixelFormats.Pbgra32, null, 0);
             int w = material.PixelWidth, h = material.PixelHeight;
             int stride = w * 4;
             var pixels = new byte[stride * h];
@@ -319,18 +318,15 @@ public sealed class ClipboardWatcher : IDisposable
             }
             if (!any) return png;                // nothing to flatten
 
-            // PBGRA is premultiplied, so a transparent pixel stores 0 in every
-            // channel: what was the desktop has already been multiplied away.
-            // Undoing the premultiply and compositing over white puts it back.
+            // In PBGRA each color already includes its foreground alpha.
             for (int i = 0; i < pixels.Length; i += 4)
             {
                 byte a = pixels[i + 3];
                 if (a == 255) continue;
-                double un = a == 0 ? 0 : 255.0 / a;
-                double back = 255.0 - a;
-                pixels[i] = (byte)System.Math.Min(255, pixels[i] * un + back);
-                pixels[i + 1] = (byte)System.Math.Min(255, pixels[i + 1] * un + back);
-                pixels[i + 2] = (byte)System.Math.Min(255, pixels[i + 2] * un + back);
+                int back = 255 - a;
+                pixels[i] = (byte)(pixels[i] + back);
+                pixels[i + 1] = (byte)(pixels[i + 1] + back);
+                pixels[i + 2] = (byte)(pixels[i + 2] + back);
                 pixels[i + 3] = 255;
             }
 
@@ -352,8 +348,7 @@ public sealed class ClipboardWatcher : IDisposable
 
     /// <summary>
     /// The fallback for a clipboard that carries no PNG: decode whatever image
-    /// WPF can get out of it and encode that. There is no alpha to lose, because
-    /// a DIB never had any.
+    /// WPF can get out of it and encode that.
     /// </summary>
     private static byte[]? DecodeToPng()
     {

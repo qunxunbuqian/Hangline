@@ -23,6 +23,37 @@ public sealed class CardMotion
 
     public bool Hovered;
     public bool Pressed;
+    public bool Reordering;
+
+    private const double SlideSeconds = 0.2;
+    private double _lineFrom;
+    private double _lineTarget = double.NaN;
+    private double _slideElapsed;
+    public double LineX { get; private set; }
+
+    public void PlaceOnLine(double x, bool animate)
+    {
+        if (x == _lineTarget) return;
+        _lineFrom = LineX;
+        _slideElapsed = animate && double.IsFinite(_lineTarget) ? 0 : SlideSeconds;
+        _lineTarget = x;
+        if (_slideElapsed == SlideSeconds) LineX = x;
+    }
+
+    public void FollowOnLine(double x)
+    {
+        _lineTarget = LineX = x;
+        _slideElapsed = SlideSeconds;
+    }
+
+    public bool TickLinePosition(double dt)
+    {
+        if (_slideElapsed >= SlideSeconds || !double.IsFinite(_lineTarget)) return false;
+        _slideElapsed = Math.Min(SlideSeconds, _slideElapsed + dt);
+        double progress = _slideElapsed / SlideSeconds;
+        LineX = Num.Lerp(_lineFrom, _lineTarget, Ease.OutQuad(progress));
+        return _slideElapsed < SlideSeconds;
+    }
 
     /// 0..1 progress of the corner badge's fade, advanced over BadgeFade and
     /// eased by the view. It is a number here rather than a WPF animation so
@@ -41,7 +72,7 @@ public sealed class CardMotion
     public double PendingAmplitude;
 
     /// Hover lifts the card, holding presses it in.
-    public double TargetScale() => Pressed ? 0.95 : Hovered ? 1.035 : 1;
+    public double TargetScale() => Reordering ? 1.07 : Pressed ? 0.95 : Hovered ? 1.035 : 1;
 }
 
 /// <summary>
@@ -183,6 +214,7 @@ public sealed class MotionController
 
         foreach (CardMotion m in _cards.Values)
         {
+            busy |= m.TickLinePosition(dt);
             if (m.Arriving)
             {
                 Spring.StepResponse(ref m.ArrivalY, ref m.ArrivalVel, 0, dt, 0.42, 0.72);
@@ -229,7 +261,7 @@ public sealed class MotionController
             }
 
             double target = m.TargetScale();
-            if (m.Pressed)
+            if (m.Pressed && !m.Reordering)
             {
                 // Holding presses the photo in slowly, so a long press feels
                 // like it is building up to something.

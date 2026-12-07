@@ -133,6 +133,18 @@
   <data name="Take down" xml:space="preserve">
     <value>Take down</value>
   </data>
+  <data name="Clear the line" xml:space="preserve">
+    <value>Clear the line</value>
+  </data>
+  <data name="One-click screenshot deletion" xml:space="preserve">
+    <value>One-click screenshot deletion</value>
+  </data>
+  <data name="Delete screenshots on the line" xml:space="preserve">
+    <value>Delete screenshots on the line</value>
+  </data>
+  <data name="Only screenshots in Hangline's folder go to the Recycle Bin. Other files are kept." xml:space="preserve">
+    <value>Only screenshots in Hangline's folder go to the Recycle Bin. Other files are kept.</value>
+  </data>
   <data name="Move to Recycle Bin" xml:space="preserve">
     <value>Move to Recycle Bin</value>
   </data>

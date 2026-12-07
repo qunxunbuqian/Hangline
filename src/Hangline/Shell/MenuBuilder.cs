@@ -32,9 +32,9 @@ public static class MenuBuilder
             T("Show or hide the line; the shortcut does the same"),
             _ => app.ToggleLine(), enabled: app.Line is not null);
 
-        Add(menu.Items, T("Take everything down"),
+        Add(menu.Items, T(s.RecycleOnClear ? "Delete screenshots on the line" : "Take everything down"),
             enabled: app.Line is not null && app.Line.LiveCount > 0,
-            onClick: () => app.Line?.TakeEverythingDown());
+            onClick: app.ClearLine);
 
         Check(menu.Items, T("Handle screenshots"), s.InboxEnabled,
             T("Screenshots hang instantly and skip the Desktop"),

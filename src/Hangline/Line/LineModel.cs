@@ -87,7 +87,8 @@ public sealed class LineModel
     /// its pixels could not be decoded.</summary>
     /// <param name="captured">Where it was captured on screen. A capture that
     /// knows its origin flies in from there; anything else simply appears.</param>
-    public PeggedItem? Hang(string path, bool flying = false, bool quietly = false, RectD? captured = null)
+    public PeggedItem? Hang(string path, bool flying = false, bool quietly = false, RectD? captured = null,
+                            bool recycleOverflow = true)
     {
         if (LineRules.AlreadyHung(_items, path)) return null;
 
@@ -107,7 +108,8 @@ public sealed class LineModel
         // several photos to a single capture.
         if (LineRules.IsFull(_items, MaxItems) && LineRules.OldestLive(_items) is { } oldest)
         {
-            LetGo(oldest.Id);
+            if (recycleOverflow) LetGo(oldest.Id);
+            else Drop(oldest.Id, quietly: true);
         }
 
         if (!quietly) PlaySound?.Invoke("Tink", 0.35);
@@ -155,39 +157,45 @@ public sealed class LineModel
     }
 
     /// The corner cross and "Take down" both end up here.
-    public void Discard(Guid id, bool quietly = false)
+    public void Discard(Guid id, bool quietly = false, bool keepOnRecycleFailure = false)
     {
+        if (Find(id) is not { IsFalling: false } item) return;
         if (!IsInInbox(id))
         {
             Drop(id, quietly);
             return;
         }
-        string? path = PathOf(id);
-        if (path is not null && Recycle(path))
+        if (Recycle(item.Path))
         {
             if (SoundOn && !quietly) PlaySound?.Invoke("Trash", 1);
             Drop(id, quietly: true);
             return;
         }
-        Drop(id, quietly);
+        if (!keepOnRecycleFailure) Drop(id, quietly);
     }
 
     /// One after another, and only the first makes a sound.
-    public void TakeDown(IReadOnlyList<PeggedItem> live)
+    private void TakeDown(IReadOnlyList<PeggedItem> live, Action<PeggedItem, bool> takeDown)
     {
         for (int n = 0; n < live.Count; n++)
         {
             PeggedItem item = live[n];
             bool quiet = n > 0;
             double at = 0.06 * n;
-            Delay?.Invoke(at, () => Discard(item.Id, quietly: quiet));
+            Delay?.Invoke(at, () => takeDown(item, quiet));
         }
     }
 
-    public void TakeEverythingDown() => TakeDown(_items.Where(i => !i.IsFalling).ToList());
+    public void TakeEverythingDown(IReadOnlyList<PeggedItem> live, bool recycleScreenshots) =>
+        TakeDown(live, (item, quiet) =>
+        {
+            if (recycleScreenshots && FileKind.IsImage(item.Path))
+                Discard(item.Id, quietly: quiet, keepOnRecycleFailure: true);
+            else Drop(item.Id, quietly: quiet);
+        });
 
     public void TakeDownNeighbours(Guid id, bool toTheLeft) =>
-        TakeDown(LineRules.Neighbours(_items, id, toTheLeft));
+        TakeDown(LineRules.Neighbours(_items, id, toTheLeft), (item, quiet) => Discard(item.Id, quietly: quiet));
 
     /// Photos whose file was deleted or moved away fall off by themselves.
     public void Prune()

@@ -42,6 +42,11 @@ public sealed class LineWindow : Window, ILineHost
     private double _scale = 1;
     private bool _placed;
     private double _lastTrace;
+    private bool _dropHitArea;
+    private bool _fileDragOver;
+
+    // Fully transparent pixels cannot receive a drop on a layered HWND.
+    private static readonly Brush DropHitBrush = CreateDropHitBrush();
 
     private Passthrough? _passthrough;
 
@@ -67,9 +72,14 @@ public sealed class LineWindow : Window, ILineHost
         ResizeMode = ResizeMode.NoResize;
         ShowActivated = false;
         SizeToContent = SizeToContent.Manual;
+        AllowDrop = true;
+        PreviewDragEnter += OnFileDrag;
+        PreviewDragOver += OnFileDrag;
+        PreviewDragLeave += (_, _) => _fileDragOver = false;
+        PreviewDrop += OnFileDrop;
 
         _reveal.Apply = ShowLine;
-        _reveal.Busy = () => _model.PressedId is not null || _model.DraggingId is not null || MenuOpen;
+        _reveal.Busy = () => _model.PressedId is not null || _model.DraggingId is not null || MenuOpen || _dropHitArea;
         _reveal.Blocked = () => BlockedByFullScreen;
         _reveal.LiveCount = () => _model.LiveCount;
         _poller.Ticked += OnPoll;
@@ -121,6 +131,7 @@ public sealed class LineWindow : Window, ILineHost
     public int LiveCount => _model.LiveCount;
     public LineModel Model => _model;
     public MotionController Motion => _motion;
+    public Func<string, bool>? FileDropped { get; set; }
 
     /// A gesture changed something that only a frame loop will finish.
     public void StartMotion() => StartFrames();
@@ -184,12 +195,11 @@ public sealed class LineWindow : Window, ILineHost
             dip.Value.Height * _scale);
     }
 
-    /// <summary>Nearest card under a screen-space point, for drag reordering.</summary>
-    public int NearestCardIndex(Point screenPoint)
-    {
-        Point local = PointFromScreen(screenPoint);
-        return _surface.NearestCardIndex(local.X);
-    }
+    public double BeginReorder(Guid id, double pointerX) => _surface.BeginReorder(id, pointerX);
+
+    public void ReorderTo(Guid id, double x) => _surface.ReorderTo(id, x);
+
+    public void EndReorder(Guid id) => _surface.EndReorder(id);
 
     public void ShowAt(double x, double y) => Place(MonitorAt(new Pt(x, y)));
 
@@ -209,21 +219,22 @@ public sealed class LineWindow : Window, ILineHost
     /// and a photo falling while the line is up is not drawn at all. Bring the
     /// line first, hold it open for the whole cascade, then let it go back.
     /// </summary>
-    public void TakeEverythingDown()
+    public void TakeEverythingDown(bool recycleScreenshots = false)
     {
-        int count = _model.LiveCount;
-        if (count == 0) return;
+        if (_reveal.HoldOpen) return;
+        IReadOnlyList<PeggedItem> live = _model.Live();
+        if (live.Count == 0) return;
 
         bool wasDown = _model.Revealed;
         if (!wasDown) Reveal();
         _reveal.HoldOpen = true;
-        Shell.Log.Write($"take all down: {count} photos, line was {(wasDown ? "down" : "up")}");
+        Shell.Log.Write($"take all down: {live.Count} photos, line was {(wasDown ? "down" : "up")}");
 
         Action<double, Action> after = _model.Delay ?? ((_, run) => run());
         after(wasDown ? 0 : 0.5, () =>
         {
-            _model.TakeEverythingDown();
-            after(0.06 * count + 0.75, () => _reveal.Release());
+            _model.TakeEverythingDown(live, recycleScreenshots);
+            after(0.06 * live.Count + 0.75, () => _reveal.Release());
         });
     }
 
@@ -383,18 +394,30 @@ public sealed class LineWindow : Window, ILineHost
         bool inBand = cursorPhysical.Y <= _monitor.Bounds.Y + RevealController.BandDepth
                       && cursorPhysical.X >= window.Left && cursorPhysical.X < window.Right;
         bool inside = window.Contains(cursorPhysical);
+        short leftButton = NativeMethods.GetAsyncKeyState(NativeMethods.VK_LBUTTON);
+
+        // Explorer's drag loop does not send WPF events until the window is
+        // hittable. Give a held pointer a target after the line has opened.
+        bool canDrop = _model.Revealed && _model.PressedId is null && _model.DraggingId is null &&
+                       !MenuOpen && inside && (_fileDragOver || (leftButton & 0x8000) != 0);
+        SetDropHitArea(canDrop);
 
         // The band is click-through, so no mouse event ever reaches this window
         // there; sampling the button is the only way to learn about the click.
-        if (inBand && ButtonPressed()) _reveal.ClickedInBand();
+        if (inBand && ButtonPressed(leftButton)) _reveal.ClickedInBand();
 
         _reveal.Tick(_poller.Now, dt, inBand, inside);
 
         if (!_model.Revealed)
         {
+            _fileDragOver = false;
+            SetDropHitArea(false);
             _passthrough?.ForceThrough();
             return;
         }
+
+        // Do not turn the window click-through under a captured drag in a gap.
+        if (_surface.Reordering) return;
 
         // While the line is moving there is nothing reliable to click, and
         // flipping the window style every frame would flicker.
@@ -412,7 +435,43 @@ public sealed class LineWindow : Window, ILineHost
         }
         _passthrough?.Apply(rects, cursorPhysical, _scale,
                            new Pt(window.Left, window.Top), forced: !settled,
-                           scrollBand: _model.Overflows ? Band(rects) : null);
+                           scrollBand: _dropHitArea ? (0, Height) : _model.Overflows ? Band(rects) : null);
+    }
+
+    private static Brush CreateDropHitBrush()
+    {
+        var brush = new SolidColorBrush(Color.FromArgb(1, 255, 255, 255));
+        brush.Freeze();
+        return brush;
+    }
+
+    private void SetDropHitArea(bool on)
+    {
+        if (_dropHitArea == on) return;
+        _dropHitArea = on;
+        Background = on ? DropHitBrush : Brushes.Transparent;
+    }
+
+    private void OnFileDrag(object sender, DragEventArgs e)
+    {
+        _fileDragOver = _model.DraggingId is null && LineFileDrop.CanAccept(e.Data, e.AllowedEffects);
+        e.Effects = _fileDragOver ? DragDropEffects.Copy : DragDropEffects.None;
+        e.Handled = true;
+    }
+
+    private void OnFileDrop(object sender, DragEventArgs e)
+    {
+        _fileDragOver = false;
+        e.Effects = DragDropEffects.None;
+        e.Handled = true;
+        if (_model.DraggingId is not null || FileDropped is not { } hang) return;
+
+        try
+        {
+            foreach (string path in LineFileDrop.Images(e.Data, e.AllowedEffects))
+                if (hang(path)) e.Effects = DragDropEffects.Copy;
+        }
+        catch (Exception ex) { Shell.Log.Error("drop images", ex); }
     }
 
     private static readonly Dictionary<Guid, Rect> EmptyRects = [];
@@ -433,8 +492,8 @@ public sealed class LineWindow : Window, ILineHost
 
     /// Bit 0 of GetAsyncKeyState means "went down since the previous call", so
     /// a click cannot be missed between two polls.
-    private static bool ButtonPressed() =>
-        (NativeMethods.GetAsyncKeyState(NativeMethods.VK_LBUTTON) & 1) != 0 ||
+    private static bool ButtonPressed(short leftButton) =>
+        (leftButton & 1) != 0 ||
         (NativeMethods.GetAsyncKeyState(NativeMethods.VK_RBUTTON) & 1) != 0;
 
     /// Scrolling started in a gap between cards. The cards handle their own

@@ -132,6 +132,18 @@
   <data name="Take down" xml:space="preserve">
     <value>取下</value>
   </data>
+  <data name="Clear the line" xml:space="preserve">
+    <value>清空绳子</value>
+  </data>
+  <data name="One-click screenshot deletion" xml:space="preserve">
+    <value>一键删除绳上截图</value>
+  </data>
+  <data name="Delete screenshots on the line" xml:space="preserve">
+    <value>一键删除绳上截图</value>
+  </data>
+  <data name="Only screenshots in Hangline's folder go to the Recycle Bin. Other files are kept." xml:space="preserve">
+    <value>仅将截图目录中挂在绳上的图片送进回收站，其他文件保留。</value>
+  </data>
   <data name="Move to Recycle Bin" xml:space="preserve">
     <value>移到回收站</value>
   </data>

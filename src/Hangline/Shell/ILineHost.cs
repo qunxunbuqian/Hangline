@@ -9,7 +9,7 @@ public interface ILineHost
     bool Revealed { get; }
     int LiveCount { get; }
     void Toggle();
-    void TakeEverythingDown();
+    void TakeEverythingDown(bool recycleScreenshots = false);
 
     /// Called after a menu change that moves or redraws cards.
     void ApplyLayoutChanges();

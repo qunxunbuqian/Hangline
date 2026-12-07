@@ -2,8 +2,12 @@
 
 把每张截图挂到屏幕顶上的一根绳子上。
 
-移植自 macOS 应用 [Tendedero](https://github.com/alejandrobujan/tendedero)（MIT，
-但名称与图标不在授权范围内，所以这里是另一套名字和一枚代码绘制的衣夹）。
+本仓库基于 [zhaokangwei095/Hangline](https://github.com/zhaokangwei095/Hangline) 修改，
+感谢 **zhaokangwei095** 开发 Windows 移植版。Hangline 移植自 Alejandro Buján 的 macOS 应用
+[Tendedero](https://github.com/alejandrobujan/tendedero)。本仓库不是上游官方发布。
+源码采用 [MIT 许可证](LICENSE)；Tendedero 的版权声明及名称、图标使用限制见
+[上游许可证](LICENSE-TENDEDERO)。
+
 Windows 版，免安装：整个文件夹拷到任何一台 Windows 10 / 11 上，双击
 `Hangline.exe` 就能用，不需要装 .NET 运行库。
 
