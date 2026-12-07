@@ -12,13 +12,14 @@ public static class Inbox
     public static string Root { get; } = Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Hangline");
 
-    public static string Folder { get; } = Path.Combine(Root, "Screenshots");
+    public static string Folder { get; } = Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.MyPictures), "屏幕快照");
 
     public static void Ensure() => Directory.CreateDirectory(Folder);
 
     public static bool IsInInbox(string path) => FileKind.IsInside(path, Folder);
 
     /// The name shown in the menu and the folder tip.
-    public static string DisplayName => "Hangline";
+    public static string DisplayName => "屏幕快照";
 
 }

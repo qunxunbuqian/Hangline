@@ -1,3 +1,5 @@
+using System.IO;
+using Hangline.Capture;
 using Hangline.Core;
 using Xunit;
 
@@ -6,6 +8,13 @@ namespace Hangline.Tests;
 public class NamingTests
 {
     private static readonly DateTime Afternoon = new(2026, 10, 12, 15, 45, 6);
+
+    [Fact]
+    public void Inbox_lives_in_the_pictures_screen_capture_folder()
+    {
+        string pictures = Environment.GetFolderPath(Environment.SpecialFolder.MyPictures);
+        Assert.Equal(Path.Combine(pictures, "屏幕快照"), Inbox.Folder);
+    }
 
     [Fact]
     public void Chinese_names_read_like_the_system_ones() =>
