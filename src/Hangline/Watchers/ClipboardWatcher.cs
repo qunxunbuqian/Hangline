@@ -1,3 +1,4 @@
+using System.Security.Cryptography;
 using System.Windows;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
@@ -39,7 +40,7 @@ public sealed class ClipboardWatcher : IDisposable
 
     private readonly MessageSink _sink;
     private readonly DispatcherTimer _settle;
-    private byte[]? _lastBytes;
+    private byte[]? _lastImageHash;
     private bool _watching;
 
     public event Action<string>? ImageCopied;
@@ -128,8 +129,7 @@ public sealed class ClipboardWatcher : IDisposable
         // Keep the existing white backing for screenshots with transparent margins.
         byte[] png = FlattenOntoWhite(raw);
         if (png.LongLength > MaxBytes) return;
-        if (_lastBytes is not null && _lastBytes.AsSpan().SequenceEqual(png)) return;
-        _lastBytes = png;
+        if (!IsNewImage(png)) return;
 
         Inbox.Ensure();
         NameStyle style = NameStyle.For(Shell.Localization.IsChinese);
@@ -138,6 +138,14 @@ public sealed class ClipboardWatcher : IDisposable
         File.WriteAllBytes(path, png);
 
         ImageCopied?.Invoke(path);
+    }
+
+    internal bool IsNewImage(ReadOnlySpan<byte> png)
+    {
+        byte[] hash = SHA256.HashData(png);
+        if (_lastImageHash is not null && _lastImageHash.AsSpan().SequenceEqual(hash)) return false;
+        _lastImageHash = hash;
+        return true;
     }
 
     /// <summary>

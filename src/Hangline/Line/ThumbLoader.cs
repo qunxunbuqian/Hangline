@@ -35,24 +35,26 @@ public static class ThumbLoader
 
             using var stream = OpenRead(path);
             BitmapSource frame = BitmapDecoder.Create(
-                stream, BitmapCreateOptions.IgnoreColorProfile, BitmapCacheOption.OnLoad).Frames[0];
+                stream, BitmapCreateOptions.IgnoreColorProfile, BitmapCacheOption.OnDemand).Frames[0];
 
             double longest = Math.Max(frame.PixelWidth, frame.PixelHeight);
             if (longest <= 0) return null;
 
             double shrink = Math.Min(1, cap / longest);
-            BitmapSource image = frame;
+            BitmapSource scaled = shrink < 1
+                ? new TransformedBitmap(frame, new ScaleTransform(shrink, shrink))
+                : frame;
 
-            if (shrink < 1)
-            {
-                var scaled = new TransformedBitmap(frame, new ScaleTransform(shrink, shrink));
-                scaled.Freeze();
-                image = scaled;
-            }
-            else
-            {
-                frame.Freeze();
-            }
+            // A TransformedBitmap keeps its decoder's original frame alive.
+            // Copy only the final thumbnail pixels before closing the source.
+            int width = scaled.PixelWidth, height = scaled.PixelHeight;
+            PixelFormat format = scaled.Format;
+            int stride = (width * format.BitsPerPixel + 7) / 8;
+            var pixels = new byte[stride * height];
+            scaled.CopyPixels(pixels, stride, 0);
+            BitmapSource image = BitmapSource.Create(width, height, scaled.DpiX, scaled.DpiY,
+                format, scaled.Palette, pixels, stride);
+            image.Freeze();
 
             return new Decoded(image, new SizeD(image.PixelWidth, image.PixelHeight));
         }

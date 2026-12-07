@@ -2,12 +2,41 @@ using System.IO;
 using System.Windows;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
+using System.Windows.Threading;
+using Hangline.Interop;
 using Hangline.Watchers;
 
 namespace Hangline.Tests;
 
 public class ClipboardImageTests
 {
+    [Fact]
+    public async Task Clipboard_dedup_remembers_content_without_owning_the_png_buffer()
+    {
+        var finished = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var sta = new Thread(() =>
+        {
+            try
+            {
+                using var sink = new MessageSink();
+                using var watcher = new ClipboardWatcher(sink);
+                byte[] first = [1, 2, 3];
+                Assert.True(watcher.IsNewImage(first));
+                first[2] = 4;
+                Assert.False(watcher.IsNewImage(new byte[] { 1, 2, 3 }));
+                Assert.True(watcher.IsNewImage(first));
+                Assert.False(watcher.IsNewImage(new byte[] { 1, 2, 4 }));
+                Assert.True(watcher.IsNewImage(new byte[] { 1, 2, 3 }));
+            }
+            catch (Exception ex) { finished.SetException(ex); }
+            finally { Dispatcher.CurrentDispatcher.InvokeShutdown(); }
+            finished.TrySetResult();
+        }) { IsBackground = true };
+        sta.SetApartmentState(ApartmentState.STA);
+        sta.Start();
+        await finished.Task.WaitAsync(TimeSpan.FromSeconds(10));
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
