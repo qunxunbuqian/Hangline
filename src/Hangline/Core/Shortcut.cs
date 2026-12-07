@@ -37,6 +37,14 @@ public readonly record struct Shortcut(int VirtualKey, HotKeyModifiers Modifiers
     public bool IsStandaloneKey =>
         VirtualKey == 0x2C || (VirtualKey >= 0x70 && VirtualKey <= 0x87);
 
+    /// <summary>
+    /// RegisterHotKey accepts this chord, but Windows still toggles Caps Lock
+    /// while delivering WM_HOTKEY. The hotkey manager routes it through the
+    /// low-level hook instead so the key never reaches the system.
+    /// </summary>
+    public bool IsAltCapsLock =>
+        VirtualKey == 0x14 && Modifiers == HotKeyModifiers.Alt;
+
     /// The name a key shows as in a shortcut readout. Only what the recorder can
     /// actually produce, so a bound key never displays as a bare number.
     public static string LabelFor(int virtualKey) => virtualKey switch
@@ -45,6 +53,7 @@ public readonly record struct Shortcut(int VirtualKey, HotKeyModifiers Modifiers
         >= 0x30 and <= 0x39 => ((char)virtualKey).ToString(),
         >= 0x70 and <= 0x7B => "F" + (virtualKey - 0x70 + 1),
         0x2C => "PrtSc",
+        0x14 => "CapsLock",
         0x2D => "Insert",
         0x24 => "Home",
         0x23 => "End",

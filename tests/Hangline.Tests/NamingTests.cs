@@ -24,6 +24,14 @@ public class NamingTests
     public void English_names_use_a_24_hour_stamp() =>
         Assert.Equal("Screenshot 2026-10-12 at 15.45.06.png", Naming.ScreenshotName(Afternoon, NameStyle.English));
 
+    [Fact]
+    public void Caps_lock_is_named_and_recognized_as_an_alt_chord()
+    {
+        var shortcut = new Shortcut(0x14, HotKeyModifiers.Alt, "CapsLock");
+        Assert.Equal("Alt+CapsLock", shortcut.Display);
+        Assert.True(shortcut.IsAltCapsLock);
+    }
+
     [Theory]
     [InlineData(0, "上午12.00.00")]
     [InlineData(9, "上午9.00.00")]

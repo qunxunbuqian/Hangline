@@ -18,6 +18,8 @@ public sealed class HotKeyManager : IDisposable
     private readonly Dictionary<int, Action> _handlers = [];
     private readonly Dictionary<string, int> _ids = [];
     private readonly Dictionary<string, Shortcut> _current = [];
+    private CapsLockHotKey? _capsLockHotKey;
+    private string? _capsLockName;
     private int _next = 1;
 
     /// <summary>
@@ -64,6 +66,19 @@ public sealed class HotKeyManager : IDisposable
             }
         }
 
+        if (shortcut.IsAltCapsLock)
+        {
+            var hook = new CapsLockHotKey(handler);
+            if (!hook.IsInstalled) return false;
+
+            Unbind(name);
+            _capsLockHotKey = hook;
+            _capsLockName = name;
+            _current[name] = shortcut;
+            Shell.Log.Write("hotkey Alt+CapsLock -> low-level keyboard hook");
+            return true;
+        }
+
         if (!NativeMethods.RegisterHotKey(_sink.Handle, id, modifiers, (uint)shortcut.VirtualKey))
         {
             // 1409 is ERROR_HOTKEY_ALREADY_REGISTERED — someone else has the key.
@@ -86,6 +101,13 @@ public sealed class HotKeyManager : IDisposable
 
     public void Unbind(string name)
     {
+        if (_capsLockName == name)
+        {
+            _capsLockHotKey?.Dispose();
+            _capsLockHotKey = null;
+            _capsLockName = null;
+        }
+
         if (!_ids.TryGetValue(name, out int id)) return;
         NativeMethods.UnregisterHotKey(_sink.Handle, id);
         _ids.Remove(name);
@@ -127,6 +149,9 @@ public sealed class HotKeyManager : IDisposable
     public void Dispose()
     {
         foreach (string name in _ids.Keys.ToList()) Unbind(name);
+        _capsLockHotKey?.Dispose();
+        _capsLockHotKey = null;
+        _capsLockName = null;
         _handlers.Clear();
     }
 }
