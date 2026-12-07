@@ -1,5 +1,7 @@
 using System.Threading;
 using System.Windows;
+using System.Windows.Interop;
+using System.Windows.Media;
 using System.Windows.Threading;
 using System.Runtime.InteropServices;
 using Hangline.Shell;
@@ -42,6 +44,7 @@ public partial class App : Application
             args.SetObserved();
         };
 
+        ApplyRenderMode(e.Args);
         _services = new AppServices();
         _services.Startup(e.Args);
 
@@ -54,6 +57,14 @@ public partial class App : Application
         // once the first window is being created, so this runs after startup
         // rather than before it.
         Dispatcher.BeginInvoke(new Action(HideInternalTaskbarWindow), DispatcherPriority.Loaded);
+    }
+
+    internal static void ApplyRenderMode(string[] args)
+    {
+        if (!args.Contains("--low-memory", StringComparer.OrdinalIgnoreCase)) return;
+
+        RenderOptions.ProcessRenderMode = RenderMode.SoftwareOnly;
+        Log.Write("rendering: software only (--low-memory)");
     }
 
     protected override void OnExit(ExitEventArgs e)

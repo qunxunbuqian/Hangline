@@ -3,6 +3,7 @@ using System.IO;
 using System.Reflection;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using System.Windows.Threading;
@@ -14,6 +15,7 @@ using Xunit;
 
 namespace Hangline.Tests;
 
+[Collection("Process render mode")]
 public class OcrServiceTests
 {
     [Fact]
@@ -40,7 +42,7 @@ public class OcrServiceTests
     }
 
     [Fact]
-    public async Task Preview_ocr_reads_the_current_photo_and_keeps_the_preview_open()
+    public async Task Preview_ocr_reads_the_current_photo_and_keeps_the_preview_open_in_both_render_modes()
     {
         string first = Path.Combine(Path.GetTempPath(), $"hangline-ocr-{Guid.NewGuid():N}.png");
         string current = Path.Combine(Path.GetTempPath(), $"hangline-ocr-{Guid.NewGuid():N}.png");
@@ -48,46 +50,58 @@ public class OcrServiceTests
         var sta = new Thread(() =>
         {
             PreviewHost? preview = null;
+            RenderMode original = RenderOptions.ProcessRenderMode;
             try
             {
                 WriteSample(first, "111");
                 WriteSample(current, "789");
                 var items = new[] { new PeggedItem { Path = first }, new PeggedItem { Path = current } };
-                preview = (PreviewHost)Activator.CreateInstance(typeof(PreviewHost),
-                    BindingFlags.Instance | BindingFlags.NonPublic, null, [items, 1], null)!;
-                var button = Assert.Single(Descendants(preview.Content).OfType<Button>(),
-                    b => Equals(b.Content, Localization.T("Recognize text")));
-                Assert.Equal(HorizontalAlignment.Right, button.HorizontalAlignment);
-
-                var frame = new DispatcherFrame();
-                string? result = null;
-                bool previewStayedOpen = false;
-                long deadline = Environment.TickCount64 + 5000;
-                var timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(20) };
-                timer.Tick += (_, _) =>
+                foreach (RenderMode mode in new[] { RenderMode.Default, RenderMode.SoftwareOnly })
                 {
-                    var dialog = preview.OwnedWindows.OfType<OcrResultWindow>().FirstOrDefault(w => w.IsVisible);
-                    if (dialog is null && Environment.TickCount64 < deadline) return;
-                    if (dialog is not null)
-                    {
-                        previewStayedOpen = preview.IsVisible;
-                        result = Descendants(dialog.Content).OfType<TextBox>().SingleOrDefault()?.Text;
-                        dialog.Close();
-                    }
-                    frame.Continue = false;
-                };
-                timer.Start();
-                try
-                {
-                    preview.Dispatcher.BeginInvoke(() => button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent)));
-                    Dispatcher.PushFrame(frame);
+                    RenderOptions.ProcessRenderMode = mode;
+                    VerifyPreview();
                 }
-                finally { timer.Stop(); }
 
-                Assert.Contains("789", result);
-                Assert.True(previewStayedOpen);
-                Assert.True(preview.IsVisible);
-                finished.SetResult();
+                void VerifyPreview()
+                {
+                    var opened = (PreviewHost)Activator.CreateInstance(typeof(PreviewHost),
+                        BindingFlags.Instance | BindingFlags.NonPublic, null, [items, 1], null)!;
+                    preview = opened;
+                    var button = Assert.Single(Descendants(opened.Content).OfType<Button>(),
+                        b => Equals(b.Content, Localization.T("Recognize text")));
+                    Assert.Equal(HorizontalAlignment.Right, button.HorizontalAlignment);
+
+                    var frame = new DispatcherFrame();
+                    string? result = null;
+                    bool previewStayedOpen = false;
+                    long deadline = Environment.TickCount64 + 5000;
+                    var timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(20) };
+                    timer.Tick += (_, _) =>
+                    {
+                        var dialog = opened.OwnedWindows.OfType<OcrResultWindow>().FirstOrDefault(w => w.IsVisible);
+                        if (dialog is null && Environment.TickCount64 < deadline) return;
+                        if (dialog is not null)
+                        {
+                            previewStayedOpen = opened.IsVisible;
+                            result = Descendants(dialog.Content).OfType<TextBox>().SingleOrDefault()?.Text;
+                            dialog.Close();
+                        }
+                        frame.Continue = false;
+                    };
+                    timer.Start();
+                    try
+                    {
+                        opened.Dispatcher.BeginInvoke(() => button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent)));
+                        Dispatcher.PushFrame(frame);
+                    }
+                    finally { timer.Stop(); }
+
+                    Assert.Contains("789", result);
+                    Assert.True(previewStayedOpen);
+                    Assert.True(opened.IsVisible);
+                    opened.Close();
+                    preview = null;
+                }
             }
             catch (Exception ex) { finished.TrySetException(ex); }
             finally
@@ -96,7 +110,9 @@ public class OcrServiceTests
                 File.Delete(first);
                 File.Delete(current);
                 Dispatcher.CurrentDispatcher.InvokeShutdown();
+                RenderOptions.ProcessRenderMode = original;
             }
+            finished.TrySetResult();
         }) { IsBackground = true };
         sta.SetApartmentState(ApartmentState.STA);
         sta.Start();
