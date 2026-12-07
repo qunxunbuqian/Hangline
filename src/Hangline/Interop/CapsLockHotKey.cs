@@ -36,6 +36,10 @@ internal sealed class CapsLockHotKey : IDisposable
     [DllImport("user32.dll")]
     private static extern short GetAsyncKeyState(int vKey);
 
+    [DllImport("user32.dll")]
+    private static extern void keybd_event(
+        byte bVk, byte bScan, uint dwFlags, UIntPtr dwExtraInfo);
+
     [DllImport("kernel32.dll", CharSet = CharSet.Unicode)]
     private static extern IntPtr GetModuleHandle(string? lpModuleName);
 
@@ -54,6 +58,7 @@ internal sealed class CapsLockHotKey : IDisposable
     private IntPtr _hook;
     private bool _altDown;
     private bool _suppressCapsLockUp;
+    private volatile bool _restoringCapsLock;
     private long _lastFired;
     private bool _disposed;
 
@@ -78,6 +83,9 @@ internal sealed class CapsLockHotKey : IDisposable
             bool isDown = message is WM_KEYDOWN or WM_SYSKEYDOWN;
             bool isUp = message is WM_KEYUP or WM_SYSKEYUP;
 
+            if (_restoringCapsLock)
+                return CallNextHookEx(_hook, nCode, wParam, lParam);
+
             if (isDown && IsAlt(vk)) _altDown = true;
             bool altDown = _altDown || (GetAsyncKeyState(VK_MENU) & 0x8000) != 0;
 
@@ -97,6 +105,8 @@ internal sealed class CapsLockHotKey : IDisposable
                 if (since >= 0.25)
                 {
                     _lastFired = now;
+                    bool wasOn = CapsLockOn();
+                    ScheduleCapsLockRestore(wasOn);
                     Shell.Log.Write("hotkey Alt+CapsLock fired via hook");
                     try { _onPressed(); }
                     catch (Exception ex) { Shell.Log.Error("hotkey Alt+CapsLock", ex); }
@@ -121,6 +131,34 @@ internal sealed class CapsLockHotKey : IDisposable
     }
 
     private static bool IsAlt(int vk) => vk is VK_MENU or VK_LMENU or VK_RMENU;
+
+    private static bool CapsLockOn() => (GetAsyncKeyState(VK_CAPITAL) & 1) != 0;
+
+    /// <summary>
+    /// Some Windows builds update the Caps Lock toggle before a low-level hook
+    /// can veto the key. Put it back only when the shortcut actually changed it.
+    /// </summary>
+    private void ScheduleCapsLockRestore(bool wasOn) => _ = Task.Run(async () =>
+    {
+        try
+        {
+            await Task.Delay(180);
+            if (CapsLockOn() == wasOn) return;
+
+            _restoringCapsLock = true;
+            keybd_event(VK_CAPITAL, 0, 0, UIntPtr.Zero);
+            keybd_event(VK_CAPITAL, 0, 2, UIntPtr.Zero);
+            await Task.Delay(80);
+        }
+        catch (Exception ex)
+        {
+            Shell.Log.Error("restore Caps Lock", ex);
+        }
+        finally
+        {
+            _restoringCapsLock = false;
+        }
+    });
 
     public void Dispose()
     {
