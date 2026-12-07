@@ -42,4 +42,22 @@ public class PreviewGeometryTests
         Assert.Equal(0, PreviewGeometry.NextIndex(0, 5, -1));
         Assert.Equal(4, PreviewGeometry.NextIndex(4, 5, 1));
     }
+
+    [Fact]
+    public void Wheel_switches_images_unless_ctrl_is_held()
+    {
+        Assert.Equal(PreviewWheelAction.Previous, PreviewGeometry.WheelAction(false, 120));
+        Assert.Equal(PreviewWheelAction.Next, PreviewGeometry.WheelAction(false, -120));
+        Assert.Equal(PreviewWheelAction.ZoomIn, PreviewGeometry.WheelAction(true, 120));
+        Assert.Equal(PreviewWheelAction.ZoomOut, PreviewGeometry.WheelAction(true, -120));
+        Assert.Equal(PreviewWheelAction.None, PreviewGeometry.WheelAction(true, 0));
+    }
+
+    [Fact]
+    public void Zoom_scales_the_image_around_the_window_centre()
+    {
+        RectD image = new(0, 150, 1000, 500);
+        Assert.Equal(new RectD(-500, -100, 2000, 1000),
+            PreviewGeometry.ZoomBounds(image, 2));
+    }
 }

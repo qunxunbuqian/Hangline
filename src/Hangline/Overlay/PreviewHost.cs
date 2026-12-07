@@ -23,10 +23,15 @@ namespace Hangline.Overlay;
 /// </summary>
 public sealed class PreviewHost : Window
 {
-    private readonly Image _image = new() { Stretch = Stretch.Uniform };
+    private readonly ScaleTransform _zoomTransform = new(1, 1);
+    private readonly Image _image = new()
+    {
+        Stretch = Stretch.Uniform,
+        RenderTransformOrigin = new Point(0.5, 0.5),
+    };
     private readonly TextBlock _caption = new()
     {
-        Foreground = new SolidColorBrush(Color.FromArgb(210, 255, 255, 255)),
+        Foreground = new SolidColorBrush(Color.FromRgb(70, 74, 80)),
         FontSize = 13,
         HorizontalAlignment = HorizontalAlignment.Center,
         VerticalAlignment = VerticalAlignment.Bottom,
@@ -38,6 +43,7 @@ public sealed class PreviewHost : Window
     private readonly Button _previous;
     private readonly Button _next;
     private int _index;
+    private double _zoom = 1;
     private RectD _imageRect;
 
     private PreviewHost(IReadOnlyList<PeggedItem> items, int index)
@@ -48,7 +54,7 @@ public sealed class PreviewHost : Window
         ResizeMode = ResizeMode.CanResize;
         ShowInTaskbar = true;
         Topmost = true;
-        Background = new SolidColorBrush(Color.FromArgb(232, 12, 12, 14));
+        Background = Brushes.White;
         WindowStartupLocation = WindowStartupLocation.Manual;
         MinWidth = 480;
         MinHeight = 320;
@@ -75,7 +81,10 @@ public sealed class PreviewHost : Window
         {
             Margin = new Thickness(18, 14, 18, 14),
             Focusable = true,
+            Background = Brushes.White,
+            ClipToBounds = true,
         };
+        _image.RenderTransform = _zoomTransform;
         _previous = ArrowButton("‹", HorizontalAlignment.Left);
         _previous.Click += (_, _) => Move(-1);
         _next = ArrowButton("›", HorizontalAlignment.Right);
@@ -87,6 +96,7 @@ public sealed class PreviewHost : Window
         Content = _surface;
 
         PreviewKeyDown += OnKey;
+        MouseWheel += OnWheel;
         MouseLeftButtonDown += OnClick;
         Deactivated += (_, _) => Close();
         _surface.SizeChanged += (_, _) => UpdateImageRect();
@@ -147,6 +157,28 @@ public sealed class PreviewHost : Window
             Close();
     }
 
+    private void OnWheel(object sender, MouseWheelEventArgs e)
+    {
+        PreviewWheelAction action = PreviewGeometry.WheelAction(
+            Keyboard.Modifiers.HasFlag(ModifierKeys.Control), e.Delta);
+        switch (action)
+        {
+            case PreviewWheelAction.Previous:
+                Move(-1);
+                break;
+            case PreviewWheelAction.Next:
+                Move(1);
+                break;
+            case PreviewWheelAction.ZoomIn:
+                SetZoom(_zoom + 0.15);
+                break;
+            case PreviewWheelAction.ZoomOut:
+                SetZoom(_zoom - 0.15);
+                break;
+        }
+        e.Handled = action != PreviewWheelAction.None;
+    }
+
     private void ShowAt(int index)
     {
         if (index < 0 || index >= _items.Count) return;
@@ -155,6 +187,9 @@ public sealed class PreviewHost : Window
 
         try
         {
+            _zoom = 1;
+            _zoomTransform.ScaleX = 1;
+            _zoomTransform.ScaleY = 1;
             _image.Source = Load(item.Path);
             UpdateImageRect();
         }
@@ -183,9 +218,18 @@ public sealed class PreviewHost : Window
             return;
         }
 
-        _imageRect = PreviewGeometry.ImageBounds(
+        RectD fitted = PreviewGeometry.ImageBounds(
             _surface.ActualWidth, _surface.ActualHeight,
             source.PixelWidth, source.PixelHeight);
+        _imageRect = PreviewGeometry.ZoomBounds(fitted, _zoom);
+    }
+
+    private void SetZoom(double zoom)
+    {
+        _zoom = Math.Clamp(zoom, 1, 4);
+        _zoomTransform.ScaleX = _zoom;
+        _zoomTransform.ScaleY = _zoom;
+        UpdateImageRect();
     }
 
     /// Decoded lazily and only as large as the screen needs: a 4K screenshot
