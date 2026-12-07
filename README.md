@@ -31,7 +31,7 @@ Windows 版，免安装：整个文件夹拷到任何一台 Windows 10 / 11 上�
 | <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>A</kbd> | 截一块区域 |
 | <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>F</kbd> | 截全屏 |
 | <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>W</kbd> | 截当前窗口 |
-| <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>O</kbd> | 截一块区域并识别文字 |
+| <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>O</kbd> | 区域截图，确认前可选是否识别文字 |
 
 托盘图标（衣夹）右键是全部设置：尺寸、绳上保留多少张、额外监听哪些文件夹、
 什么时候放绳、要不要挂剪贴板里的图、开机自启、音效。

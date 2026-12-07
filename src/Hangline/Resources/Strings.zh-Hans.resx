@@ -304,6 +304,6 @@
     <value>截图识别文字</value>
   </data>
   <data name="OCR region capture" xml:space="preserve">
-    <value>区域截图并识别文字</value>
+    <value>区域截图（可选文字识别）</value>
   </data>
 </root>
