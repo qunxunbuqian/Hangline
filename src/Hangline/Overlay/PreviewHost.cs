@@ -35,6 +35,8 @@ public sealed class PreviewHost : Window
 
     private readonly IReadOnlyList<PeggedItem> _items;
     private readonly Grid _surface;
+    private readonly Button _previous;
+    private readonly Button _next;
     private int _index;
     private RectD _imageRect;
 
@@ -74,7 +76,13 @@ public sealed class PreviewHost : Window
             Margin = new Thickness(18, 14, 18, 14),
             Focusable = true,
         };
+        _previous = ArrowButton("‹", HorizontalAlignment.Left);
+        _previous.Click += (_, _) => Move(-1);
+        _next = ArrowButton("›", HorizontalAlignment.Right);
+        _next.Click += (_, _) => Move(1);
         _surface.Children.Add(_image);
+        _surface.Children.Add(_previous);
+        _surface.Children.Add(_next);
         _surface.Children.Add(_caption);
         Content = _surface;
 
@@ -107,15 +115,30 @@ public sealed class PreviewHost : Window
                 e.Handled = true;
                 break;
             case Key.Left or Key.Up:
-                ShowAt(_index - 1);
+                Move(-1);
                 e.Handled = true;
                 break;
             case Key.Right or Key.Down:
-                ShowAt(_index + 1);
+                Move(1);
                 e.Handled = true;
                 break;
         }
     }
+
+    private static Button ArrowButton(string label, HorizontalAlignment side) => new()
+    {
+        Content = label,
+        Width = 44,
+        Height = 64,
+        HorizontalAlignment = side,
+        VerticalAlignment = VerticalAlignment.Center,
+        Margin = new Thickness(12, 0, 12, 0),
+        FontSize = 30,
+        Foreground = Brushes.White,
+        Background = new SolidColorBrush(Color.FromArgb(150, 20, 20, 22)),
+        BorderThickness = new Thickness(0),
+        Cursor = Cursors.Hand,
+    };
 
     private void OnClick(object sender, MouseButtonEventArgs e)
     {
@@ -145,7 +168,12 @@ public sealed class PreviewHost : Window
         Title = _items.Count > 1
             ? $"{name} - {index + 1}/{_items.Count} - Hangline"
             : $"{name} - Hangline";
+        _previous.IsEnabled = index > 0;
+        _next.IsEnabled = index < _items.Count - 1;
     }
+
+    private void Move(int delta) =>
+        ShowAt(PreviewGeometry.NextIndex(_index, _items.Count, delta));
 
     private void UpdateImageRect()
     {

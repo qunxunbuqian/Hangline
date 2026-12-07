@@ -30,7 +30,16 @@ public class PreviewGeometryTests
     [Fact]
     public void The_preview_uses_a_normal_window_instead_of_the_whole_screen()
     {
-        Assert.Equal(new SizeD(1200, 800), PreviewGeometry.WindowSize(1920, 1080));
-        Assert.Equal(new SizeD(720, 520), PreviewGeometry.WindowSize(800, 600));
+        Assert.Equal(new SizeD(1100, 760), PreviewGeometry.WindowSize(1920, 1080));
+        Assert.Equal(new SizeD(576, 450), PreviewGeometry.WindowSize(800, 600));
+    }
+
+    [Fact]
+    public void Preview_navigation_stops_at_the_first_and_last_image()
+    {
+        Assert.Equal(3, PreviewGeometry.NextIndex(2, 5, 1));
+        Assert.Equal(1, PreviewGeometry.NextIndex(2, 5, -1));
+        Assert.Equal(0, PreviewGeometry.NextIndex(0, 5, -1));
+        Assert.Equal(4, PreviewGeometry.NextIndex(4, 5, 1));
     }
 }

@@ -8,8 +8,11 @@ namespace Hangline.Core;
 public static class PreviewGeometry
 {
     public static SizeD WindowSize(double monitorWidth, double monitorHeight) => new(
-        Math.Min(1200, Math.Max(480, monitorWidth - 80)),
-        Math.Min(800, Math.Max(320, monitorHeight - 80)));
+        Math.Min(1100, Math.Max(480, monitorWidth * 0.72)),
+        Math.Min(760, Math.Max(320, monitorHeight * 0.75)));
+
+    public static int NextIndex(int current, int count, int delta) =>
+        Math.Clamp(current + delta, 0, Math.Max(0, count - 1));
 
     public static RectD ImageBounds(
         double containerWidth, double containerHeight,
