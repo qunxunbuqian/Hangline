@@ -274,4 +274,31 @@
   <data name="Active window" xml:space="preserve">
     <value>Active window</value>
   </data>
+  <data name="Hangline OCR" xml:space="preserve">
+    <value>Hangline OCR</value>
+  </data>
+  <data name="Recognize text" xml:space="preserve">
+    <value>Recognize text</value>
+  </data>
+  <data name="Copy All" xml:space="preserve">
+    <value>Copy All</value>
+  </data>
+  <data name="Close" xml:space="preserve">
+    <value>Close</value>
+  </data>
+  <data name="OCR" xml:space="preserve">
+    <value>OCR</value>
+  </data>
+  <data name="OCR language: {0}" xml:space="preserve">
+    <value>OCR language: {0}</value>
+  </data>
+  <data name="Recognized text" xml:space="preserve">
+    <value>Recognized text</value>
+  </data>
+  <data name="No text was recognized" xml:space="preserve">
+    <value>No text was recognized</value>
+  </data>
+  <data name="OCR failed: {0}" xml:space="preserve">
+    <value>OCR failed: {0}</value>
+  </data>
 </root>

@@ -273,4 +273,31 @@
   <data name="Active window" xml:space="preserve">
     <value>当前窗口</value>
   </data>
+  <data name="Hangline OCR" xml:space="preserve">
+    <value>Hangline 文字识别</value>
+  </data>
+  <data name="Recognize text" xml:space="preserve">
+    <value>识别文字</value>
+  </data>
+  <data name="Copy All" xml:space="preserve">
+    <value>复制全部</value>
+  </data>
+  <data name="Close" xml:space="preserve">
+    <value>关闭</value>
+  </data>
+  <data name="OCR" xml:space="preserve">
+    <value>文字识别</value>
+  </data>
+  <data name="OCR language: {0}" xml:space="preserve">
+    <value>识别语言：{0}</value>
+  </data>
+  <data name="Recognized text" xml:space="preserve">
+    <value>识别结果</value>
+  </data>
+  <data name="No text was recognized" xml:space="preserve">
+    <value>未识别到文字</value>
+  </data>
+  <data name="OCR failed: {0}" xml:space="preserve">
+    <value>文字识别失败：{0}</value>
+  </data>
 </root>

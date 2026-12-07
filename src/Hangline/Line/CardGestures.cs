@@ -4,6 +4,7 @@ using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Threading;
 using Hangline.Core;
+using Hangline.Overlay;
 using Hangline.Shell;
 
 namespace Hangline.Line;
@@ -196,6 +197,8 @@ public sealed class CardGestures
         Add(menu, T("Open"), () => Actions.Open(Item));
         Add(menu, T("Quick Look"), () => Actions.QuickLook(_model, Item));
         Add(menu, T("Markup"), OnLongPress);
+        Add(menu, T("Recognize text"), () => _ = OcrResultWindow.ShowForAsync(Item.Path),
+            enabled: !Item.IsRecording);
         
         Add(menu, T("Show in folder"), () => Actions.Reveal(Item));
 
