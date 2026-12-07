@@ -90,30 +90,25 @@ public sealed partial class AppServices
     /// The selection covers the screen the pointer is on, which is the screen
     /// the user is about to cut a piece out of.
     public void CaptureRegion()
-    {
-        MonitorInfo? monitor = Dpi.MonitorAt(Dpi.CursorPhysical()) ?? Dpi.Monitors().FirstOrDefault();
-        if (monitor is null) return;
-
-        RectD? selection = RegionWindow.Select(monitor.Value);
-        if (selection is null) return;
-
-        Capturer.Result? shot = Capturer.Region(selection.Value);
-        if (shot is not null) HangFile(shot.Value.Path, shot.Value.Captured);
-    }
+        => CaptureRegionCore();
 
     public void CaptureRegionForOcr()
+        => CaptureRegionCore();
+
+    private void CaptureRegionCore()
     {
         MonitorInfo? monitor = Dpi.MonitorAt(Dpi.CursorPhysical()) ?? Dpi.Monitors().FirstOrDefault();
         if (monitor is null) return;
 
-        RectD? selection = RegionWindow.Select(monitor.Value);
+        RegionSelection? selection = RegionWindow.Select(monitor.Value);
         if (selection is null) return;
 
-        Capturer.Result? shot = Capturer.Region(selection.Value);
+        Capturer.Result? shot = Capturer.Region(selection.Value.Selection);
         if (shot is null) return;
 
         HangFile(shot.Value.Path, shot.Value.Captured);
-        _ = OcrResultWindow.ShowForAsync(shot.Value.Path);
+        if (selection.Value.RecognizeText)
+            _ = OcrResultWindow.ShowForAsync(shot.Value.Path);
     }
 
     public const string Toggle = "toggle";
